@@ -1,0 +1,51 @@
+# asciixmas
+
+*December 1989 · Larry Bartz · Indianapolis, IN*
+
+> I'm dreaming of an ascii character-based monochrome Christmas,
+> Just like the one's I used to know!
+> Via a full duplex communications channel,
+> At 9600 bits per second,
+> Even though it's kinda slow.
+
+An animated Christmas card for the terminal, originally written in C with "only the very
+simplest curses functions." Sites ran it for their users right after login. It was later
+carried into PDCurses and ncurses by Mark Hessling and William McBrine.
+
+This version runs in a web browser. `index.html` is a single file with no dependencies. It contains:
+
+- **A tiny curses**: windows, `mvwaddch`, `overlay`, `touchwin`, `mvwin`, `wrefresh` and so on,
+  so the program logic is a line-for-line translation of the original.
+- **A simulated serial terminal**: `wrefresh` sends only the cells that changed, and each byte
+  (cursor addressing, attribute changes, characters) takes as long as it would on an 8-N-1 line.
+  At the default 9600 bps you see the screen drawn the way it was in 1989, and the dot that
+  becomes the reindeer flickers across the sky. You can change the line speed from 1200 bps to
+  unlimited.
+- **Screens**: color (as in the PDCurses version), green phosphor, or amber phosphor
+  ("for reduced eyestrain and improved visibility").
+
+## Options
+
+| URL parameter | Effect |
+|---|---|
+| `?baud=2400` | line speed in bits per second (`0` = unlimited) |
+| `?screen=amber` | `color`, `green` or `amber` |
+| `?from=Your%20Name` | replaces the FROMWHO line ("Feel free to modify the defined string FROMWHO to reflect you, your organization, your site, whatever.") |
+
+Press **R** or click **Replay** to run it again. After the reindeer land, the tree keeps
+twinkling.
+
+## Publishing on GitHub Pages
+
+1. Create a GitHub repository (e.g. `asciixmas`) and push this folder to it.
+2. In the repository, go to **Settings → Pages**. Under **Build and deployment**, choose
+   **Deploy from a branch**, then select `main` and `/ (root)`, and click Save.
+3. After a minute it's live at `https://<your-username>.github.io/asciixmas/`.
+
+With the GitHub CLI, from this folder:
+
+```sh
+git init && git add . && git commit -m "asciixmas for the browser"
+gh repo create asciixmas --public --source . --push
+gh api -X POST repos/{owner}/asciixmas/pages -f "source[branch]=main" -f "source[path]=/"
+```
