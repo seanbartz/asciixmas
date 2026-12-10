@@ -1,6 +1,6 @@
 // Chapter 3: takeoff, 37 years of flight, landing on the roof, Santa to the chimney.
 import { era } from './era.js';
-import { G, rgb, hex, ANSI, braille, camera, toGrid, BLACK } from './grid.js';
+import { G, rgb, hex, ANSI, camera, toText, BLACK } from './grid.js';
 import { PRE, GROUND_Y, GROUND_ROW } from './layout.js';
 import { PH } from './ch-original.js';
 import {
@@ -343,14 +343,14 @@ function drawRaster(ctx, grid, t, L, e) {
       const xx = x + Math.sin(t * 1.3 + i) * 0.8;
       if (f.flakes && depth > 0.93) { flakes.push([xx, y, depth]); continue; }
       if (f.braille && depth < 0.55) { flakes.push([xx, y, -depth]); continue; }
-      if (D > 0.5 && depth > 0.75) R.circle(xx, y, (0.18 + depth * 0.18) * cam.W / 80, [1, 1, 1], 0.85);
+      if (D > 0.5 && depth > 0.75) { flakes.push([xx, y, 2]); continue; }   // near flakes: a '*' glyph
       else dot(R, xx, y, [1, 1, 1], 0.55 + depth * 0.45, false);
     }
   }
 
   mark('particles');
-  toGrid(R, grid, ansi ? 'half' : e.mode, e.quant, e.dither);
-  mark('toGrid');
+  toText(R, grid, e);
+  mark('toText');
 
   // ---- glyph overlays ----
   const W = c => rgb(c[0] * 255, c[1] * 255, c[2] * 255);
@@ -377,12 +377,14 @@ function drawRaster(ctx, grid, t, L, e) {
   for (const [x, y, d] of flakes) {
     const [gx, gy] = cam.cell(x, y);
     if (gx < 0 || gy < 0 || gx >= grid.cols || gy >= grid.rows) continue;
-    if (d > 0) grid.over(gx, gy, ['❄', '❅', '❆', '✻'][Math.floor(hash(Math.round(x * 3)) * 4)], W([0.95, 0.97, 1]));
+    if (d === 2) grid.over(gx, gy, hash(Math.round(x * 5)) < 0.7 ? '*' : '+', W([0.92, 0.95, 1]));
+    else if (d > 0) grid.over(gx, gy, ['❄', '❅', '❆', '✻'][Math.floor(hash(Math.round(x * 3)) * 4)], W([0.95, 0.97, 1]));
     else {
       const ci = gy * grid.cols + gx;
       if (grid.code[ci] !== 0) continue;
-      const sx = Math.floor(((x - cam.x0) / cam.W * grid.cols - gx) * 2), sy = Math.floor(((y - cam.y0) / cam.H * grid.rows - gy) * 4);
-      grid.code[ci] = braille(1 << (clamp(sy, 0, 3) * 2 + clamp(sx, 0, 1)));
+      // a small flake, as a punctuation mark sitting where the flake is in the cell
+      const sy = clamp(Math.floor(((y - cam.y0) / cam.H * grid.rows - gy) * 3), 0, 2);
+      grid.code[ci] = G(sy === 0 ? (hash(i_(x)) < 0.5 ? "'" : '`') : sy === 1 ? (hash(i_(x)) < 0.6 ? '·' : '-') : (hash(i_(x)) < 0.6 ? '.' : ','));
       grid.fg[ci] = W([0.9, 0.93, 1]);
     }
   }
@@ -404,6 +406,8 @@ function drawRaster(ctx, grid, t, L, e) {
   mark('overlay');
   return cam;
 }
+
+const i_ = x => Math.round(x * 7);
 
 // ---------- Santa leaves the sleigh and goes down the chimney ----------
 function santaOnRoof(R, ts, chim, e, t) {

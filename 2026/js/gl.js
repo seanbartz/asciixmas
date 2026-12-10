@@ -4,8 +4,9 @@
 // A fragment shader draws every cell. Block elements, quadrants, sextants,
 // octants, braille, shades and box drawing are drawn procedurally so they
 // look identical on every device; everything else comes from a glyph atlas
-// rendered with the system's monospace font. A post pass adds CRT curvature,
-// scanlines, phosphor persistence, bloom and glitches.
+// rendered with the system's monospace font, and can also be printed double
+// size (or larger), like a VT100's double-width/double-height lines. A post
+// pass adds CRT curvature, scanlines, phosphor persistence, bloom and glitches.
 
 export const FONT = `"DejaVu Sans Mono", Menlo, Consolas, "Liberation Mono", "Courier New", monospace`;
 
@@ -114,6 +115,13 @@ void main(){
     float len = length(uCell);
     if ((pr & 1u) == 1u) a = max(a, clamp(lw*.5 - abs(px.x*uCell.y + px.y*uCell.x - uCell.x*uCell.y)/len + .5, 0., 1.));
     if ((pr & 2u) == 2u) a = max(a, clamp(lw*.5 - abs(px.x*uCell.y - px.y*uCell.x)/len + .5, 0., 1.));
+  } else if (kind == 9u) {            // part of a double-size (or larger) character, as on a VT100
+    int s = int(pr & 0xFFFu);
+    float sc = float((pr >> 16u) & 3u) + 1.;
+    vec2 part = vec2(float((pr >> 12u) & 3u), float((pr >> 14u) & 3u));
+    vec2 slot = vec2(float(s % uAtlasCols), float(s / uAtlasCols));
+    vec2 uv = (slot * uSlot + vec2(1.) + (part + l) / sc * (uSlot - 2.)) / uAtlasSize;
+    a = smoothstep(0.2, 0.7, texture(uAtlas, uv).a);
   }
   o = vec4(mix(bg, fg, a), 1.);
 }`;
@@ -342,10 +350,14 @@ export class Renderer {
     let lastCp = -1, lastSlot = 0;
     for (let i = 0; i < n; i++) {
       const c = src[i];
-      if ((c >>> 21) === 1) {
+      const kind = c >>> 21;
+      if (kind === 1) {
         const cp = c & 0x1FFFFF;
         if (cp !== lastCp) { lastCp = cp; lastSlot = this.slot(cp); }
         dst[i] = (1 << 21) | lastSlot;
+      } else if (kind === 9) {
+        const s = this.slot(c & 0xFFF);
+        dst[i] = s < 4096 ? ((c & ~0xFFF) | s) >>> 0 : 0;
       } else dst[i] = c;
     }
     const fresh = this.dims[0] !== cols || this.dims[1] !== rows;

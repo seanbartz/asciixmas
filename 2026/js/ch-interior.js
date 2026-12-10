@@ -2,7 +2,7 @@
 // drinks the egg nog, fills the stockings, wishes us all a good night and
 // rises back up the chimney. Everything is a pure function of local time t.
 import { era } from './era.js';
-import { camera, toGrid, rgb } from './grid.js';
+import { camera, toText, rgb } from './grid.js';
 import { drawSanta } from './santa.js';
 
 const E = era(2026);
@@ -1166,7 +1166,7 @@ function camAt(keys, t) {
 
 // ---------- speech ----------
 function bubbleBox(R, x, y, w, h, tailX, tailY, a, scale = 1) {
-  const cream = [1.0, 0.95, 0.84], ink = [0.3, 0.05, 0.05];
+  const cream = [0.07, 0.05, 0.06], ink = [1.0, 0.93, 0.8];   // dark paper, light rim (bright letters read best as text)
   R.push(); R.translate(x, y + h / 2); R.scale(scale); R.translate(-x, -(y + h / 2));
   const bx = x - w / 2;
   const tx0 = Math.max(bx + 2, Math.min(bx + w - 4, tailX - 1.5));
@@ -1177,15 +1177,15 @@ function bubbleBox(R, x, y, w, h, tailX, tailY, a, scale = 1) {
   R.pop();
 }
 function speech(R, t, cam, S, anchors, portrait) {
-  const W = cam.W;
+  // The words are printed as real characters, double size or larger (see Raster.label)
+  const W = cam.W, cw = R.cellW, chh = R.cellH;
   if (S.bubble && S.bubble.a > 0.01 && anchors) {
     const [hx, hy] = anchors.top;
-    const size = portrait ? 3.4 : 3.0;
-    const tw = R.textWidth('Mmm!', size, { font: 'Georgia, serif', weight: 'bold italic' });
-    const bw = tw + 3, bh = size + 2.2;
+    const sc = R.labelScale(portrait ? 3.4 : 3.0);
+    const bw = (4 + 2) * sc * cw, bh = (sc + 1.4) * chh;
     const bx = Math.min(cam.x0 + W - bw / 2 - 1, hx + 4 + bw / 2), by = hy - bh - 1.5;
     bubbleBox(R, bx, by, bw, bh, hx + 1.5, hy + 1.2, S.bubble.a, 0.6 + 0.4 * S.bubble.a);
-    if (S.bubble.a > 0.6) R.text('Mmm!', bx, by + bh / 2, size, [0.62, 0.05, 0.07], { align: 'center', font: 'Georgia, serif', weight: 'bold italic', alpha: (S.bubble.a - 0.6) / 0.4 });
+    if (S.bubble.a > 0.6) R.label('Mmm!', bx, by + bh / 2, 0, [1.0, 0.85, 0.5], { align: 'center', scale: sc, alpha: (S.bubble.a - 0.6) / 0.4 });
   }
   if (S.speech && anchors) {
     const a = ss(T.speech, T.speech + 0.25, t) * (1 - ss(T.ho - 0.25, T.ho, t));
@@ -1193,28 +1193,26 @@ function speech(R, t, cam, S, anchors, portrait) {
     const lines = portrait ? [['Happy', 'Christmas'], ['to', 'all,'], ['and', 'to', 'all'], ['a', 'good', 'night!']]
       : [['Happy', 'Christmas', 'to', 'all,'], ['and', 'to', 'all', 'a', 'good', 'night!']];
     const times = portrait ? [WORDS[0].slice(0, 2), WORDS[0].slice(2), WORDS[1].slice(0, 3), WORDS[1].slice(3)] : WORDS;
-    const font = { font: 'Georgia, "Times New Roman", serif', weight: 'bold' };
     const [hx, hy] = anchors.top;
     const top = cam.y0 + (portrait ? 0.1 : 0.04) * cam.H, bottom = hy - (portrait ? 6 : 3.5);
     const availH = bottom - top - 1, availW = W * 0.94;
-    let size = portrait ? 5.2 : 5.6;
     const strs = lines.map(l => l.join(' '));
-    const maxW = Math.max(...strs.map(s => R.textWidth(s, 1, font)));
-    size = Math.min(size, availW / (maxW + 2.2), availH / (lines.length * 1.25 + 0.9));
-    const lh = size * 1.25;
-    const bh = lh * lines.length + size * 0.9, bw = maxW * size + size * 2.2;
+    const maxN = Math.max(...strs.map(s => s.length));
+    let sc = 3;
+    while (sc > 1 && ((maxN + 2) * sc * cw > availW || (lines.length * sc * 1.25 + 1.5) * chh > availH)) sc--;
+    const lh = sc * 1.25 * chh;
+    const bh = lh * lines.length + 1.5 * chh, bw = (maxN + 2) * sc * cw;
     const cx = Math.max(cam.x0 + bw / 2 + 1, Math.min(cam.x0 + W - bw / 2 - 1, hx));
     const by = bottom - bh;
     bubbleBox(R, cx, by, bw, bh, hx + 1, hy - 0.5, a, 0.7 + 0.3 * ss(T.speech, T.speech + 0.25, t));
     if (a < 0.9) return;
     for (let i = 0; i < lines.length; i++) {
-      const full = strs[i], lw = R.textWidth(full, size, font);
       let n = 0;
       for (let j = 0; j < lines[i].length; j++) if (t >= times[i][j]) n = j + 1;
       if (!n) continue;
       const str = lines[i].slice(0, n).join(' ');
-      const ly = by + size * 0.45 + lh * (i + 0.5);
-      R.text(str, cx - lw / 2, ly, size, [0.66, 0.04, 0.07], font);
+      const ly = by + 0.75 * chh + lh * (i + 0.5);
+      R.label(str, cx - strs[i].length * sc * cw / 2, ly, 0, [1.0, 0.88, 0.6], { scale: sc });
     }
   }
 }
@@ -1380,7 +1378,7 @@ function santaTest(ctx, grid, t, L, e) {
   const sm = [{ face: 'right', walk: t * 6, sack: true }, { face: 'left', walk: t * 6 + 1, sack: true }, { face: 'front', sack: true, crouch: 0.5 }];
   sm.forEach((p, i) => drawSanta(R, -30 + i * 6, 9, 0.3, p));
   sm.forEach((p, i) => drawSanta(R, 0 + i * 8, 9, 0.45, p));
-  toGrid(R, grid, e.mode, e.quant, e.dither);
+  toText(R, grid, e);
 }
 
 // ---------- the chapter ----------
@@ -1432,7 +1430,7 @@ export const interiorChapter = {
     speech(R, t, cam, S, anchors, portrait);
     hoText(R, t, cam, portrait, anchors);
 
-    toGrid(R, grid, e.mode, e.quant, e.dither);
+    toText(R, grid, e);
     overlays(grid, cam, t, S, anchors);
   },
   hud: (t, e) => ({ year: 2026, spec: e.hud.join(' · '), color: '#ffd9a0', opacity: 0.75 * (1 - ss(2.5, 4.5, t)) }),
