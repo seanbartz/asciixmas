@@ -18,7 +18,7 @@ void main(){ vUv = aPos*0.5+0.5; gl_Position = vec4(aPos,0.,1.); }`;
 const GRID_FS = `#version 300 es
 precision highp float; precision highp int; precision highp usampler2D;
 uniform usampler2D uCode;
-uniform sampler2D uFg, uBg, uAtlas;
+uniform sampler2D uFg, uBg, uFg2, uBg2, uAtlas;
 uniform vec2 uCanvas, uOrigin, uCell, uSlot, uAtlasSize;
 uniform ivec2 uGrid;
 uniform int uAtlasCols;
@@ -51,6 +51,11 @@ void main(){
   uint cd = texelFetch(uCode, c, 0).r;
   vec3 fg = texelFetch(uFg, c, 0).rgb;
   vec3 bg = texelFetch(uBg, c, 0).rgb;
+  // optional second colors at the bottom of the cell: shade smoothly from top to bottom
+  vec4 fg2 = texelFetch(uFg2, c, 0), bg2 = texelFetch(uBg2, c, 0);
+  float gy = clamp((l.y - 0.2) / 0.6, 0., 1.);
+  if (fg2.a > 0.5) fg = mix(fg, fg2.rgb, gy);
+  if (bg2.a > 0.5) bg = mix(bg, bg2.rgb, gy);
   uint kind = cd >> 21u;
   uint pr = cd & 0x1FFFFFu;
   vec2 px = l * uCell;
@@ -209,6 +214,8 @@ export class Renderer {
     this.tCode = this.dataTex();
     this.tFg = this.dataTex();
     this.tBg = this.dataTex();
+    this.tFg2 = this.dataTex();
+    this.tBg2 = this.dataTex();
     this.dims = [0, 0];
 
     // glyph atlas
@@ -370,6 +377,8 @@ export class Renderer {
     put(this.tCode, gl.R32UI, gl.RED_INTEGER, gl.UNSIGNED_INT, dst);
     put(this.tFg, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(grid.fg.buffer));
     put(this.tBg, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(grid.bg.buffer));
+    put(this.tFg2, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(grid.fg2.buffer));
+    put(this.tBg2, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(grid.bg2.buffer));
   }
 
   render(fx, time) {
@@ -388,6 +397,8 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.tFg); gl.uniform1i(p.u('uFg'), 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.tBg); gl.uniform1i(p.u('uBg'), 2);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.tAtlas); gl.uniform1i(p.u('uAtlas'), 3);
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.tFg2); gl.uniform1i(p.u('uFg2'), 4);
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.tBg2); gl.uniform1i(p.u('uBg2'), 5);
     gl.uniform2f(p.u('uCanvas'), w, h);
     gl.uniform2f(p.u('uOrigin'), L.ox, L.oy);
     gl.uniform2f(p.u('uCell'), L.cw, L.ch);

@@ -379,7 +379,14 @@ function drawRaster(ctx, grid, t, L, e) {
     if (gx < 0 || gy < 0 || gx >= grid.cols || gy >= grid.rows) continue;
     if (d === 2) grid.over(gx, gy, hash(Math.round(x * 5)) < 0.7 ? '*' : '+', W([0.92, 0.95, 1]));
     else if (d > 0) grid.over(gx, gy, ['❄', '❅', '❆', '✻'][Math.floor(hash(Math.round(x * 3)) * 4)], W([0.95, 0.97, 1]));
-    else {
+    else if (e.grad) {
+      // 2020s: soft snow, dot characters that fade with distance and sit where the flake is
+      const ci = gy * grid.cols + gx;
+      if (!LIGHT.has(grid.code[ci])) continue;
+      const sy = clamp(Math.floor(((y - cam.y0) / cam.H * grid.rows - gy) * 3), 0, 2);
+      const dd = -d;   // 0 (far) .. 0.55
+      grid.over(gx, gy, sy === 0 ? '˙' : sy === 2 ? '.' : dd > 0.35 ? '∙' : '·', W(mixc([0.35, 0.4, 0.55], [0.95, 0.97, 1], 0.35 + dd * 1.2)));
+    } else {
       const ci = gy * grid.cols + gx;
       if (grid.code[ci] !== 0) continue;
       // a small flake, as a punctuation mark sitting where the flake is in the cell
@@ -408,6 +415,8 @@ function drawRaster(ctx, grid, t, L, e) {
 }
 
 const i_ = x => Math.round(x * 7);
+// light characters a snowflake may replace (sky, not things)
+const LIGHT = new Set([' ', '·', '˙', '.', '`', "'", '-', '~', '≈', ',', ':'].map(c => G(c)));
 
 // ---------- Santa leaves the sleigh and goes down the chimney ----------
 function santaOnRoof(R, ts, chim, e, t) {

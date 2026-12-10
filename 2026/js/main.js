@@ -124,7 +124,7 @@ addEventListener('keydown', e => {
 // ---- boot ----
 async function boot() {
   ctx.card = await captureCard();
-  warmGlyphs('ramp', 'ascii', 'latin', 'uni');   // measure the character shapes once, up front
+  warmGlyphs('ramp', 'ascii', 'latin', 'uni', 'uni2');   // measure the character shapes once, up front
   if (params.has('bench')) {
     const ch = chapters.find(c => c.name === params.get('ch')) || chapters[2];
     if (ch.init) await ch.init(ctx, 0);

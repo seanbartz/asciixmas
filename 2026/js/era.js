@@ -38,11 +38,12 @@ export function era(year) {
     fx = { curv: 0, scan: 0, mask: 0, bloom: lerp(0.35, 0.6, u), decay: 0, vig: lerp(0.45, 0.32, u) };
     e.hud = ['24-bit color, fg + bg', `Latin-1, ${glyphCount('latin')} glyphs`, `${e.fps} fps`];
   } else {
-    // Unicode text: Greek, Cyrillic, math, arrows; dense grid, truecolor cells, bloom
-    const u = (y - 2016) / 10;
-    Object.assign(e, { mode: 'oct', quant: 'true', glyphs: 'uni', bgk: lerp(0.28, 0.36, u), dens: lerp(0.78, 1, u), fps: 60 });
+    // Unicode text: Greek, math, punctuation; dense grid, truecolor cells, bloom.
+    // From 2020 each cell's colors also shade from top to bottom, with finer steps.
+    const u = (y - 2016) / 10, rich = y >= 2020;
+    Object.assign(e, { mode: 'oct', quant: 'true', glyphs: rich ? 'uni2' : 'uni', grad: rich, bgk: lerp(0.28, 0.36, u), dens: lerp(0.78, 1, u), fps: 60 });
     fx = { curv: 0, scan: 0, mask: 0, bloom: lerp(0.65, 0.85, u), decay: 0, vig: 0.3 };
-    e.hud = ['24-bit color, fg + bg', `Unicode, ${glyphCount('uni')} glyphs`, '60 fps'];
+    e.hud = [rich ? '24-bit color, shaded cells' : '24-bit color, fg + bg', `Unicode, ${glyphCount(e.glyphs)} glyphs`, '60 fps'];
   }
   e.fx = fx;
   // feature switches, by year
