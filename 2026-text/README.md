@@ -1,0 +1,43 @@
+# asciixmas 1989–2026
+
+A sequel to Larry Bartz's 1989 curses Christmas card (`../index.html`).
+
+1. **1989** — the original program, unchanged, on a green-phosphor terminal at 9600 bps.
+2. **The prelude** — Rudolph trots off the card, finds Santa's sleigh and team in the snow,
+   and is hitched up at the front. Still 80×24, 7-bit ASCII, monochrome.
+3. **The flight** — they take off and fly over snowy towns while the years tick from 1989
+   to 2026, and the display technology changes with them:
+
+   | years | characters | color | frame rate | display |
+   |---|---|---|---|---|
+   | 1989 | 7-bit ASCII | 1-bit green | 8 fps | CRT |
+   | 1990 | 7-bit ASCII | 2-bit CGA | 10 fps | CRT |
+   | 1991–95 | ASCII brightness ramp ` .:-=+*#%@` | 3- then 4-bit ANSI, foreground on black | 12–15 fps | CRT |
+   | 1996–2003 | printable ASCII, chosen by shape (`/ \ \| _ - ( ) ' ,` on edges) | 8-, 15-, then 16-bit, foreground on black | 18–30 fps | CRT |
+   | 2004–15 | + Latin-1 and symbols (`· ° ¬ × ÷ ± « »`) | 24-bit foreground + background | 30–60 fps | LCD, bloom |
+   | 2016–26 | + Greek, math, punctuation (`‾ ∩ ∪ ≈ ≡ Λ Δ Ω`), denser grid | 24-bit foreground + background | 60 fps | bloom |
+
+   They land on a roof and Santa goes down the chimney.
+4. **Inside** — cookies, egg nog, four stockings, and a line from Clement Clarke Moore (1823).
+5. **The finale** — up the chimney and away past the moon.
+
+Every frame is a grid of character cells. From 1991 on, scenes are drawn into a small pixel
+buffer and turned into ordinary text characters the way ASCII-art converters do it: each
+cell's 2×4 patch of pixels gets a character from a density ramp where it is smooth, and
+where it holds an edge it is matched against the measured shapes of that era's characters,
+so outlines come out as `/ \ | _ - ' ,` and so on. Words (the speech bubble, the end card)
+stay real characters, printed double size or larger like a VT100's double-height lines.
+A WebGL shader draws the cells, plus CRT and bloom effects.
+
+## Files
+- `js/gl.js` — WebGL cell renderer and post effects
+- `js/grid.js` — cell grid, glyph encoding, palettes, software rasterizer, pixels → text characters (`toText`)
+- `js/era.js` — what each year looks like
+- `js/original.js`, `js/ch-original.js` — the 1989 program on a simulated curses + serial line
+- `js/sprites.js`, `js/ch-prelude.js` — hand-drawn ASCII/ANSI art and the 1989 prelude
+- `js/world.js`, `js/draw.js`, `js/ch-flight.js` — the flight, its timeline, scenery and characters
+- `js/santa.js`, `js/ch-interior.js` — Santa and the living room
+- `js/ch-finale.js` — the ending
+
+Keyboard: space pauses, → skips to the next part. Dev options: `?ch=flight&t=60` jumps to a
+moment, `&freeze` holds it, `&speed=4` fast-forwards.
