@@ -415,7 +415,9 @@ export class Renderer {
     gl.uniform1f(p.u('uScan'), fx.scan || 0);
     gl.uniform1f(p.u('uScanN'), Math.min(rows * 8, h / 3));
     gl.uniform1f(p.u('uMask'), fx.mask || 0);
-    gl.uniform1f(p.u('uBloom'), fx.bloom || 0);
+    // small characters (phones) blur together under heavy bloom: soften it there
+    const cssCell = L.cw * (this.canvas.clientWidth ? this.canvas.clientWidth / w : 1);
+    gl.uniform1f(p.u('uBloom'), (fx.bloom || 0) * Math.min(1, Math.max(0.45, (cssCell - 3.5) / 4)));
     gl.uniform1f(p.u('uDecay'), fx.decay || 0);
     gl.uniform1f(p.u('uVig'), fx.vig || 0);
     gl.uniform1f(p.u('uGlitch'), fx.glitch || 0);
