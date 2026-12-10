@@ -25,7 +25,12 @@ Every frame is a grid of character cells. From 1991 on, scenes are drawn into a 
 buffer and turned into ordinary text characters the way ASCII-art converters do it: each
 cell's 2×4 patch of pixels gets a character from a density ramp where it is smooth, and
 where it holds an edge it is matched against the measured shapes of that era's characters,
-so outlines come out as `/ \ | _ - ' ,` and so on. Words (the speech bubble, the end card)
+so outlines come out as `/ \ | _ - ' ,` and so on. From 1996 the shading also depends on
+what a thing is made of, as an ASCII artist would draw it: snow in `* ' .`, bricks as `[__]`,
+wood as `=`/`-`, pine needles with `^`, fur with `; %`, Santa's beard with `~ c &`. Eyes and
+Rudolph's nose are placed as characters (`o`/`•`, `@`/`●`) once they're big enough, and a cell
+keeps last frame's character unless a new one fits clearly better, so edges don't shimmer.
+Words (the speech bubble, the end card)
 stay real characters, printed double size or larger like a VT100's double-height lines.
 A WebGL shader draws the cells, plus CRT and bloom effects.
 

@@ -2,7 +2,7 @@
 // drinks the egg nog, fills the stockings, wishes us all a good night and
 // rises back up the chimney. Everything is a pure function of local time t.
 import { era } from './era.js';
-import { camera, toText, rgb } from './grid.js';
+import { camera, toText, rgb, MAT } from './grid.js';
 import { drawSanta } from './santa.js';
 
 const E = era(2026);
@@ -126,13 +126,13 @@ function span(R, x0, y0, x1, y1) {
 // Everything that never moves (walls, floor, rug, window, bricks, mantel, wreath, tree, presents,
 // table) is painted once per camera position as UNLIT colors into ST, then re-lit every frame
 // with the flickering per-cell light. ST.m marks window glass (2: emissive, not room-lit).
-const ST = { key: '', r: null, g: null, b: null, m: null };
+const ST = { key: '', r: null, g: null, b: null, m: null, mat: null };   // mat: what each pixel is made of (MAT)
 function buildStatic(R) {
   const n = R.w * R.h;
-  if (!ST.r || ST.r.length !== n) { ST.r = new Float32Array(n); ST.g = new Float32Array(n); ST.b = new Float32Array(n); ST.m = new Uint8Array(n); }
-  ST.m.fill(0);
-  const sr = R.r, sg = R.g, sb = R.b;
-  R.r = ST.r; R.g = ST.g; R.b = ST.b;
+  if (!ST.r || ST.r.length !== n) { ST.r = new Float32Array(n); ST.g = new Float32Array(n); ST.b = new Float32Array(n); ST.m = new Uint8Array(n); ST.mat = new Uint8Array(n); }
+  ST.m.fill(0); ST.mat.fill(0);
+  const sr = R.r, sg = R.g, sb = R.b, smat = R.m;
+  R.r = ST.r; R.g = ST.g; R.b = ST.b; R.m = ST.mat; R.mat = 0;
   UNLIT = true;
   try {
     albedo(R, ST.r, ST.g, ST.b);
@@ -147,17 +147,18 @@ function buildStatic(R) {
     tableStatic(R);
   } finally {
     UNLIT = false;
-    R.r = sr; R.g = sg; R.b = sb;
+    R.r = sr; R.g = sg; R.b = sb; R.m = smat; R.mat = 0;
   }
 }
 function composite(R, x0 = 0, x1 = R.w - 1, y0 = 0, y1 = R.h - 1, skipOpening = false) {
-  const { w } = R, rr = R.r, gg = R.g, bb = R.b, ar = ST.r, ag = ST.g, ab = ST.b, m = ST.m;
+  const { w } = R, rr = R.r, gg = R.g, bb = R.b, ar = ST.r, ag = ST.g, ab = ST.b, m = ST.m, mt = R.m, smt = ST.mat;
   for (let py = y0; py <= y1; py++) {
     let o = py * w + x0;
     const lrow = (py >> 2) * LGW;
     const wy = R.y0 + (py + 0.5) * R.uy;
     for (let px = x0; px <= x1; px++, o++) {
       if (skipOpening && inOpening(R.x0 + (px + 0.5) * R.ux, wy)) continue;
+      mt[o] = smt[o];
       if (m[o] === 2) { rr[o] = ar[o]; gg[o] = ag[o]; bb[o] = ab[o]; continue; }
       const q = lrow + (px >> 1);
       rr[o] = ar[o] * LR[q]; gg[o] = ag[o] * LG[q]; bb[o] = ab[o] * LB[q];
@@ -166,7 +167,7 @@ function composite(R, x0 = 0, x1 = R.w - 1, y0 = 0, y1 = R.h - 1, skipOpening = 
 }
 // unlit colors of the ceiling, walls, floor and rug (cached while the camera holds still)
 function albedo(R, rr, gg, bb) {
-  const { w, h, x0, y0, ux, uy } = R;
+  const { w, h, x0, y0, ux, uy } = R, ma = R.m;
   rr.fill(0); gg.fill(0); bb.fill(0);
   const pxOf = wx => Math.round((wx - x0) / ux - 0.5);
   for (let py = 0; py < h; py++) {
@@ -180,8 +181,9 @@ function albedo(R, rr, gg, bb) {
       if (px === s0 && s1 > s0) { o += s1 - px; px = s1; continue; }
       if (px === s2 && s3 > s2) { o += s3 - px; px = s3; continue; }
       const wx = x0 + (px + 0.5) * ux;
-      let cr, cg, cb;
+      let cr, cg, cb, mm = MAT.WOOD;
       if (wy < CEIL) {
+        mm = 0;
         const k = 0.75 + 0.25 * cl((wy - CEIL + 14) / 14);
         cr = 0.2 * k; cg = 0.15 * k; cb = 0.12 * k;
       } else if (wy < CEIL + 2.2) {
@@ -190,6 +192,7 @@ function albedo(R, rr, gg, bb) {
         cr = 0.62 * band; cg = 0.52 * band; cb = 0.38 * band;
       } else if (wy < -8) {
         // wallpaper: deep green, gold pinstripes, small damask diamonds
+        mm = MAT.WALL;
         const u = wx / 4.5, fu = u - Math.floor(u);
         cr = 0.085; cg = 0.2; cb = 0.13;
         if (fu < 0.05 || (fu > 0.11 && fu < 0.13)) { cr = 0.36; cg = 0.3; cb = 0.13; }
@@ -219,6 +222,7 @@ function albedo(R, rr, gg, bb) {
         const ex = (wx - RUG.x) / RUG.rx, ey = (wy - RUG.y) / RUG.ry, q2 = ex * ex + ey * ey;
         if (Math.abs(wx) < FP.mx && wy < 1.9) {
           // hearth slab
+          mm = 0;
           const j = fract((wx + 100) / 5.2);
           cr = 0.36; cg = 0.3; cb = 0.28;
           if (wy < 0.35) { cr = 0.48; cg = 0.42; cb = 0.38; }
@@ -226,6 +230,7 @@ function albedo(R, rr, gg, bb) {
           else if (j < 0.025) { cr = 0.18; cg = 0.15; cb = 0.14; }
           const n = h2(Math.floor(wx * 3), Math.floor(wy * 4)) * 0.05; cr += n; cg += n; cb += n;
         } else if (q2 < 1) {
+          mm = 0;
           const q = Math.sqrt(q2);
           if (q > 0.95) { const f = 0.75 + 0.25 * Math.sin(Math.atan2(ey, ex) * 90); cr = 0.72 * f; cg = 0.62 * f; cb = 0.42 * f; }
           else if (q > 0.81) {
@@ -257,7 +262,7 @@ function albedo(R, rr, gg, bb) {
           if (fu < 0.045 || fv < 0.012) { cr *= 0.4; cg *= 0.4; cb *= 0.4; }
         }
       }
-      rr[o] = cr; gg[o] = cg; bb[o] = cb;
+      rr[o] = cr; gg[o] = cg; bb[o] = cb; ma[o] = mm;
     }
   }
 }
@@ -265,7 +270,7 @@ function albedo(R, rr, gg, bb) {
 // ---------- window: night, snow, distant pines, frame, curtains ----------
 const PINES = [[-33.2, -14.6, 6, 2.0], [-30.8, -15.2, 4.2, 1.4], [-24.2, -14.6, 5.2, 1.8]];
 function windowSky(R) {
-  const { w, x0, y0, ux, uy } = R, rr = R.r, gg = R.g, bb = R.b, m = ST.m;
+  const { w, x0, y0, ux, uy } = R, rr = R.r, gg = R.g, bb = R.b, m = ST.m, ma = R.m;
   const wcx = (WIN.x0 + WIN.x1) / 2, wcy = (WIN.y0 + WIN.y1) / 2;
   const [ax, bx, ay, by] = span(R, WIN.x0, WIN.y0, WIN.x1, WIN.y1);
   const mx = WIN.x1 - 3.6, my = WIN.y0 + 4.2;
@@ -279,26 +284,26 @@ function windowSky(R) {
       const wx = x0 + (px + 0.5) * ux;
       if (wx < WIN.x0 || wx > WIN.x1) continue;
       const o = py * w + px;
-      let cr = 0.02 + 0.05 * sky, cg = 0.04 + 0.08 * sky, cb = 0.12 + 0.16 * sky;
+      let cr = 0.02 + 0.05 * sky, cg = 0.04 + 0.08 * sky, cb = 0.12 + 0.16 * sky, mm = MAT.SKY;
       const md = Math.hypot(wx - mx, wy - my);
-      if (md < 1.5) { cr = 0.95; cg = 0.93; cb = 0.8; }
+      if (md < 1.5) { cr = 0.95; cg = 0.93; cb = 0.8; mm = MAT.MOON; }
       else { const g = 0.25 / (1 + (md - 1.5) * (md - 1.5) * 0.5); cr += g * 0.8; cg += g * 0.85; cb += g; }
       // pines
       if (wy > -21) for (const [px0, pb, ph, pw] of PINES) {
         const f = (wy - (pb - ph)) / ph;
         if (f > 0 && f < 1 && Math.abs(wx - px0) < pw * f * (0.75 + 0.25 * Math.abs(Math.sin(f * 14)))) {
           const snow = Math.sin(f * 14) > 0.6;
-          cr = snow ? 0.6 : 0.03; cg = snow ? 0.66 : 0.08; cb = snow ? 0.8 : 0.08;
+          cr = snow ? 0.6 : 0.03; cg = snow ? 0.66 : 0.08; cb = snow ? 0.8 : 0.08; mm = snow ? MAT.SNOW : MAT.PINE;
         }
       }
       // snowy ground with a lit neighbour's window
       const gy = GY[px - ax];
-      if (wy > gy) { const k = 0.85 - 0.15 * (wy - gy); cr = 0.55 * k; cg = 0.62 * k; cb = 0.8 * k; }
+      if (wy > gy) { const k = 0.85 - 0.15 * (wy - gy); cr = 0.55 * k; cg = 0.62 * k; cb = 0.8 * k; mm = MAT.SNOW; }
       // frost in the corners
       const fx = Math.min(wx - WIN.x0, WIN.x1 - wx), fy = Math.min(wy - WIN.y0, WIN.y1 - wy);
       const fr = cl(1.6 - Math.min(fx, fy) * 0.9) * 0.35 + cl(2.6 - Math.hypot(fx, fy)) * 0.2;
       cr += fr * 0.7; cg += fr * 0.75; cb += fr * 0.85;
-      rr[o] = cr; gg[o] = cg; bb[o] = cb;
+      rr[o] = cr; gg[o] = cg; bb[o] = cb; ma[o] = mm;
       if (Math.abs(wx - wcx) > 0.36 && Math.abs(wy - wcy) > 0.36) m[o] = 2;
     }
   }
@@ -393,7 +398,7 @@ function brick(wx, wy, rowH, bw, out) {
 }
 const BRK = [0, 0, 0];
 function firebox(R, t) {
-  const { w, x0, y0, ux, uy } = R, rr = R.r, gg = R.g, bb = R.b;
+  const { w, x0, y0, ux, uy } = R, rr = R.r, gg = R.g, bb = R.b, ma = R.m;
   const [ax, bx, ay, by] = span(R, -FP.ox, FP.top, FP.ox, 0);
   const f = flick(t) * fireBoost(t);
   for (let py = ay; py <= by; py++) {
@@ -418,6 +423,7 @@ function firebox(R, t) {
       const dx = wx, dy = wy + 1.2;
       const lf = 2.6 * f / (1 + (dx * dx * 0.08 + dy * dy * 0.16));
       rr[o] = cr * (0.25 + lf * 1.1); gg[o] = cg * (0.25 + lf * 0.55); bb[o] = cb * (0.25 + lf * 0.25);
+      ma[o] = wy > floorY ? 0 : MAT.BRICK;
     }
   }
   fire(R, t);
@@ -434,7 +440,7 @@ function fire(R, t) {
   R.circle(3.6, -1.9, 0.85, [0.45, 0.25, 0.12]);
   R.circle(-2.8, -2.6, 0.75, [0.45, 0.25, 0.12]);
   // embers and low flames (additive, per pixel)
-  const { w, x0, y0, ux, uy } = R, rr = R.r, gg = R.g, bb = R.b;
+  const { w, x0, y0, ux, uy } = R, rr = R.r, gg = R.g, bb = R.b, ma = R.m;
   const [ax, bx, ay, by] = span(R, -5.6, -2.2 - 4.6 * boost, 5.6, -0.8);
   const tongues = [[-3.0, 2.4, 1.1], [-0.6, 3.4, 1.3], [1.8, 2.8, 1.1], [3.9, 1.9, 0.9]];
   for (let py = ay; py <= by; py++) {
@@ -464,6 +470,7 @@ function fire(R, t) {
       }
       if (I <= 0.01) continue;
       rr[o] += Math.min(I, 2) * 1.5; gg[o] += I * I * 0.55; bb[o] += I * I * I * 0.12;
+      if (I > 0.3) ma[o] = MAT.FIRE;
     }
   }
   // sparks drifting up
@@ -477,7 +484,7 @@ function fire(R, t) {
   R.glow(0, -1.8, 2.6, [1.0, 0.45, 0.12], 0.5 * f * boost);
 }
 function surround(R) {
-  const { w, x0, y0, ux, uy } = R, rr = R.r, gg = R.g, bb = R.b;
+  const { w, x0, y0, ux, uy } = R, rr = R.r, gg = R.g, bb = R.b, ma = R.m;
   const [ax, bx, ay, by] = span(R, -FP.sx, CEIL, FP.sx, 0);
   for (let py = ay; py <= by; py++) {
     const wy = y0 + (py + 0.5) * uy;
@@ -505,13 +512,14 @@ function surround(R) {
       // edge shading of the chimney breast
       const edge = cl((half - Math.abs(wx)) / 1.2);
       const k = 0.6 + 0.4 * edge;
-      rr[o] = BRK[0] * lr * k; gg[o] = BRK[1] * lg * k; bb[o] = BRK[2] * lb * k;
+      rr[o] = BRK[0] * lr * k; gg[o] = BRK[1] * lg * k; bb[o] = BRK[2] * lb * k; ma[o] = MAT.BRICK;
     }
   }
 }
 function mantelStatic(R) {
   const L = lightAt(0, -16);
   const wood = mulc([0.34, 0.17, 0.08], L), woodL = mulc([0.6, 0.34, 0.16], L), woodD = mulc([0.2, 0.1, 0.05], L);
+  R.mat = MAT.WOOD;
   R.rect(-FP.mx, FP.shelfTop, FP.mx * 2, FP.shelfBot - FP.shelfTop, wood, 1, 0.2);
   R.rect(-FP.mx, FP.shelfTop, FP.mx * 2, 0.35, woodL);
   R.rect(-FP.mx + 1.2, FP.shelfBot, FP.mx * 2 - 2.4, 0.7, woodD);
@@ -519,6 +527,7 @@ function mantelStatic(R) {
     R.rect(s * 13.5 - 0.8, FP.shelfBot, 1.6, 2.2, wood, 1, 0.3);
     R.rect(s * 13.5 - 0.8, FP.shelfBot + 0.6, 1.6, 0.3, woodD);
   }
+  R.mat = 0;
   // candles
   for (const s of [-1, 1]) {
     const cx = s * 12.6, base = FP.shelfTop;
@@ -548,6 +557,7 @@ function garlandStatic(R) {
   const L = lightAt(0, -16);
   const g1 = mulc([0.08, 0.3, 0.12], L), g2 = mulc([0.05, 0.2, 0.08], L), g3 = mulc([0.15, 0.42, 0.18], L);
   const pts = GPTS;
+  R.mat = MAT.PINE;
   for (let i = 0; i < pts.length; i++) {
     const [x, y] = pts[i];
     R.circle(x, y, 0.85, i % 2 ? g1 : g2);
@@ -556,6 +566,7 @@ function garlandStatic(R) {
     const [x, y] = pts[i];
     R.circle(x + 0.3, y - 0.35, 0.4, g3);
   }
+  R.mat = 0;
   for (const x of STOCK) R.rect(x - 0.25, HOOK_Y - 0.2, 0.5, 0.9, mulc([1, 0.8, 0.35], L), 1, 0.15);
 }
 function garlandLights(R, t) {
@@ -571,6 +582,7 @@ function garlandLights(R, t) {
 function wreath(R) {
   const cx = 0, cy = -29.5, rad = 4.3;
   const L = lightAt(cx, cy);
+  R.mat = MAT.PINE;
   for (let i = 0; i < 34; i++) {
     const a = i / 34 * Math.PI * 2, rr = rad + (h1(i) - 0.5) * 0.6;
     R.circle(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, 1.25, mulc(i % 2 ? [0.07, 0.28, 0.11] : [0.05, 0.2, 0.08], L));
@@ -579,6 +591,7 @@ function wreath(R) {
     const a = (i + 0.5) / 34 * Math.PI * 2;
     R.circle(cx + Math.cos(a) * (rad + 0.6), cy + Math.sin(a) * (rad - 0.2), 0.5, mulc([0.16, 0.45, 0.2], L));
   }
+  R.mat = 0;
   for (let i = 0; i < 9; i++) {
     const a = i / 9 * Math.PI * 2 + 0.3;
     R.circle(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad, 0.42, mulc([1.0, 0.1, 0.12], L));
@@ -728,7 +741,7 @@ function treeHalfWidth(wy) {
   return null;
 }
 function treeStatic(R) {
-  const { w, x0, y0, ux, uy } = R, rr = R.r, gg = R.g, bb = R.b;
+  const { w, x0, y0, ux, uy } = R, rr = R.r, gg = R.g, bb = R.b, ma = R.m;
   const cx = TREE.x;
   // trunk & stand
   const Lb = lightAt(cx, -1);
@@ -758,7 +771,7 @@ function treeStatic(R) {
       const side = dx / (hit.wb + 0.01);
       let k = 0.55 + 0.45 * f - 0.3 * side + (n - 0.5) * 0.35;
       if (f < 0.12) k *= 0.7;
-      rr[o] = 0.05 * k * L[0] * 1.2; gg[o] = 0.3 * k * L[1]; bb[o] = 0.13 * k * L[2];
+      rr[o] = 0.05 * k * L[0] * 1.2; gg[o] = 0.3 * k * L[1]; bb[o] = 0.13 * k * L[2]; ma[o] = MAT.PINE;
     }
   }
   // tinsel swags
@@ -856,12 +869,14 @@ function tableStatic(R) {
   const L = lightAt(TABLE.x, -6);
   const wood = mulc([0.36, 0.18, 0.08], L), woodD = mulc([0.2, 0.1, 0.05], L), woodL = mulc([0.55, 0.3, 0.14], L);
   ell(R, TABLE.x, 0.5, 4.2, 0.7, [0, 0, 0], 0.35);
+  R.mat = MAT.WOOD;
   R.capsule(TABLE.x - 3.2, 0.3, TABLE.x + 3.2, 0.3, 0.7, woodD);
   R.rect(TABLE.x - 0.55, TABLE.top + 0.5, 1.1, -TABLE.top, wood);
   ell(R, TABLE.x, -3.5, 0.9, 1.1, wood);
   R.rect(TABLE.x - TABLE.rx + 0.2, TABLE.top + 0.2, TABLE.rx * 2 - 0.4, 0.9, woodD, 1, 0.3);
   ell(R, TABLE.x, TABLE.top, TABLE.rx, 0.85, wood);
   ell(R, TABLE.x - 0.6, TABLE.top - 0.15, TABLE.rx * 0.7, 0.45, woodL, 0.35);
+  R.mat = 0;
   // lace doily
   ell(R, TABLE.x, TABLE.top - 0.05, 3.3, 0.6, mulc([0.95, 0.93, 0.88], L), 0.7);
   // plate + cookie stack
@@ -1110,7 +1125,9 @@ function puff(R, t, t0, x, y, n, spread, seed, col, amax = 0.55) {
     const px = x + Math.cos(ang) * sp * k * 1.3, py = y - Math.abs(Math.sin(ang)) * sp * k * 0.45 - age * 0.9;
     const r = (0.4 + age * 1.3) * (0.5 + h1(i + seed + 0.3));
     const a = amax * Math.pow(1 - age / 2.4, 1.6);
+    R.mat = MAT.SMOKE;
     R.circle(px, py, r, mulc(col, L), a);
+    R.mat = 0;
   }
 }
 function brushDust(R, t, S) {
@@ -1254,6 +1271,7 @@ function cat(R, t, S) {
   const fur = mulc([0.5, 0.47, 0.46], L), furD = mulc([0.25, 0.23, 0.23], L), furL = mulc([0.85, 0.82, 0.8], L);
   const br = 1 + 0.05 * Math.sin(t * 2.6) * (1 - aw);
   ell(R, x, y + 0.1, 3.4, 0.55, [0, 0, 0], 0.35);
+  R.mat = MAT.FUR;
   ell(R, x + 0.3, y - 1.05 * br, 2.7, 1.25 * br, fur);
   for (const dx of [-0.6, 0.4, 1.4]) R.capsule(x + dx, y - 2.2 * br, x + dx + 0.5, y - 0.5, 0.32, furD, 0.7);
   ell(R, x - 0.4, y - 0.45, 1.7, 0.45, furL, 0.8);
@@ -1271,6 +1289,7 @@ function cat(R, t, S) {
   ell(R, hx, hy, 1.05, 0.88, fur);
   ell(R, hx, hy + 0.35, 0.55, 0.35, furL);
   R.circle(hx, hy + 0.12, 0.12, mulc([0.95, 0.5, 0.55], L));
+  R.mat = 0;
   const blink = aw > 0.5 && fract(t / 3.1) < 0.05;
   if (aw > 0.5 && !blink) {
     for (const i of [-1, 1]) {
