@@ -91,17 +91,21 @@ export class Grid {
     this.fg = new Uint32Array(n);
     this.bg = new Uint32Array(n);
     this.avg = new Uint32Array(n);
+    // optional colors at the bottom of the cell (2020s: colors shade from top to bottom
+    // within a cell); 0 = none, the cell is flat
+    this.fg2 = new Uint32Array(n);
+    this.bg2 = new Uint32Array(n);
   }
   clear(bg = BLACK) {
-    this.code.fill(0); this.fg.fill(WHITE); this.bg.fill(bg); this.avg.fill(bg);
+    this.code.fill(0); this.fg.fill(WHITE); this.bg.fill(bg); this.avg.fill(bg); this.fg2.fill(0); this.bg2.fill(0);
   }
   set(x, y, c, fg, bg) {
     x = Math.floor(x); y = Math.floor(y);
     if (x < 0 || y < 0 || x >= this.cols || y >= this.rows) return;
     const i = y * this.cols + x;
     this.code[i] = c;
-    if (fg !== undefined) this.fg[i] = fg;
-    if (bg !== undefined && bg !== null) { this.bg[i] = bg; this.avg[i] = bg; }
+    if (fg !== undefined) { this.fg[i] = fg; this.fg2[i] = 0; }
+    if (bg !== undefined && bg !== null) { this.bg[i] = bg; this.avg[i] = bg; this.bg2[i] = 0; }
   }
   put(x, y, ch, fg, bg) { this.set(x, y, G(ch), fg, bg); }
   // put a glyph over whatever is there, using the cell's average color as background
@@ -109,7 +113,7 @@ export class Grid {
     x = Math.floor(x); y = Math.floor(y);
     if (x < 0 || y < 0 || x >= this.cols || y >= this.rows) return;
     const i = y * this.cols + x;
-    this.code[i] = G(ch); this.fg[i] = fg; this.bg[i] = this.avg[i];
+    this.code[i] = G(ch); this.fg[i] = fg; this.fg2[i] = 0; this.bg[i] = this.avg[i];
   }
   // print a string with characters `scale` cells wide and tall (VT100 double size, and up)
   big(x, y, s, scale, fg) {
@@ -123,7 +127,7 @@ export class Grid {
         const X = x + i * sc + px, Y = y + py;
         if (X < 0 || Y < 0 || X >= this.cols || Y >= this.rows) continue;
         const o = Y * this.cols + X;
-        this.code[o] = code(K.BIG, cp | (px << 12) | (py << 14) | ((sc - 1) << 16)); this.fg[o] = fg;
+        this.code[o] = code(K.BIG, cp | (px << 12) | (py << 14) | ((sc - 1) << 16)); this.fg[o] = fg; this.fg2[o] = 0;
       }
       i++;
     }
@@ -551,6 +555,7 @@ export function camera(R, L, mode, cx, cy, z = 1) {
 // read as shading. Patches that contain a clear edge are matched against the
 // measured shapes of the era's outline characters (/ \ | _ - ' , ( ) < > ...),
 // so silhouettes come out drawn with lines, as an ASCII artist would.
+const MAT_RICH_SET = [];   // filled in below with the 2020s material characters (for the glyph count)
 export const GLYPHSETS = {
   // 1991-95: brightness only
   ramp: { ramp: ' .:-=+*#%@', edge: '' },
@@ -560,9 +565,12 @@ export const GLYPHSETS = {
   latin: { ramp: ' ·.\'`,:;-~=+±×*x#%&@', edge: ` .,'\`"^~-_=|/\\()[]<>{}!:;+*ivVLJTYoO0#%@·°¬¯´¸«»¦¨×÷±` },
   // 2016-26: + general punctuation, math, Greek
   uni: { ramp: ' ·.∙\'`,:∶;-~≈=≡+±×*※#%&@', edge: ` .,'\`"^~-_=|/\\()[]<>{}!:;+*ivVLJTYoO0#%@·°¬¯´¸«»¦¨×÷±‾∙∶⁄∧∨∩∪⊂⊃⊥⌐ΛΔΓΠΩ○◦∞≈≡` },
+  // 2020-26: + more in-between steps (˙ ∘ ∗), colors shade within each cell
+  uni2: { ramp: ' ·˙.∙\'`,:∶;∘-~≈=≡+±×∗*※#%&@', edge: ` .,'\`"^~-_=|/\\()[]<>{}!:;+*ivVLJTYoO0#%@·°¬¯´¸«»¦¨×÷±‾∙∶⁄∧∨∩∪⊂⊃⊥⌐ΛΔΓΠΩ○◦∞≈≡`, get extra() { return MAT_RICH_SET.join(''); } },
 };
 const charsOf = name => [...new Set([...GLYPHSETS[name].ramp, ...GLYPHSETS[name].edge])];
-export const glyphCount = name => charsOf(name).length - 1;   // not counting the space
+const countOf = name => new Set([...charsOf(name), ...(GLYPHSETS[name].extra || '')]).size;
+export const glyphCount = name => countOf(name) - 1;   // not counting the space
 
 const GW = 12, GH = 24;      // glyph measuring size (px)
 const NS = 8;                // samples per cell (2 columns x 4 rows)
@@ -660,29 +668,32 @@ const FGQ = {
 // What a pixel is made of picks the characters used to shade it, the way an ASCII
 // artist draws snow with * and ', bricks with [__], pine needles with ^.
 export const MAT = { NONE: 0, SKY: 1, SNOW: 2, MOON: 3, BRICK: 4, WOOD: 5, PINE: 6, FUR: 7, BEARD: 8, FIRE: 9, SMOKE: 10, GLASS: 11, WALL: 12, SKIN: 13 };
-// ramp: light -> dense, per era tier [ascii, latin, uni]; gain scales brightness; jit mixes neighbors
+// ramp: light -> dense, per era tier [ascii, latin, uni, uni2]; gain scales brightness; jit mixes neighbors;
+// lo (2020s only): the material's own brightness range starts here, so subtle shading
+// (moon craters, snow in shadow) shows as different characters
 const MATS = [];
-MATS[MAT.SKY] = { ramp: [" .`'-~", " ·.`'-~", " ·.`'-~≈"], gain: 1, jit: 0.4 };
-MATS[MAT.SNOW] = { ramp: [" .,':*", " ·.,':*", " ·.,':*"], gain: 1, jit: 1.1 };
-MATS[MAT.MOON] = { ramp: [' .:coO@', ' .:coO@', ' ·:coO@'], gain: 1, jit: 0.5 };
-MATS[MAT.PINE] = { ramp: [' .,;^*A', ' .,;^*A', ' .,;^*A'], gain: 1.5, jit: 0.9 };
-MATS[MAT.FUR] = { ramp: [' .,:;%&', ' .,:;%&', ' .,:;%&'], gain: 1.15, jit: 0.7 };
-MATS[MAT.BEARD] = { ramp: [' .~c&@', ' .~c&@', ' .~c&@'], gain: 1, jit: 0.8 };
-MATS[MAT.FIRE] = { ramp: [" .'^*%&", " .'^*%&", " .'^*%&"], gain: 1, jit: 0.6 };
-MATS[MAT.SMOKE] = { ramp: [' .:~', ' .:~', ' ·:~'], gain: 1.3, jit: 0.5 };
-MATS[MAT.GLASS] = { ramp: [' .:+#', ' .:+#', ' .:+#'], gain: 1, jit: 0.2 };
-MATS[MAT.WALL] = { ramp: [' .:;+', ' .:;+', ' .:;+'], gain: 1, jit: 0.3 };
-MATS[MAT.SKIN] = { ramp: [' .:-=+', ' .:-=+', ' ·:-=+'], gain: 1, jit: 0.3 };
+MATS[MAT.SKY] = { ramp: [" .`'-~", " ·.`'-~", " ·.`'-~≈", " ·˙.`'-~≈"], gain: 1, jit: 0.4 };
+MATS[MAT.SNOW] = { ramp: [" .,':*", " ·.,':*", " ·.,':*", " ·˙.,'∙:∗*"], gain: 1, jit: 1.1, lo: 0.7 };
+MATS[MAT.MOON] = { ramp: [' .:coO@', ' .:coO@', ' ·:coO@', ' ·:∘coO0@'], gain: 1, jit: 0.5, lo: 0.8 };
+MATS[MAT.PINE] = { ramp: [' .,;^*A', ' .,;^*A', ' .,;^*A', ' ·.,;^∧*A'], gain: 1.5, jit: 0.9 };
+MATS[MAT.FUR] = { ramp: [' .,:;%&', ' .,:;%&', ' .,:;%&', ' ·.,:;≈%&'], gain: 1.15, jit: 0.7 };
+MATS[MAT.BEARD] = { ramp: [' .~c&@', ' .~c&@', ' .~c&@', ' ·.~≈c&@'], gain: 1, jit: 0.8, lo: 0.6 };
+MATS[MAT.FIRE] = { ramp: [" .'^*%&", " .'^*%&", " .'^*%&", " ·.'^∧*%&"], gain: 1, jit: 0.6 };
+MATS[MAT.SMOKE] = { ramp: [' .:~', ' .:~', ' ·:~', ' ·∙:~≈'], gain: 1.3, jit: 0.5 };
+MATS[MAT.GLASS] = { ramp: [' .:+#', ' .:+#', ' .:+#', ' ·.:+≠#'], gain: 1, jit: 0.2 };
+MATS[MAT.WALL] = { ramp: [' .:;+', ' .:;+', ' .:;+', ' ·.:;∶+'], gain: 1, jit: 0.3 };
+MATS[MAT.SKIN] = { ramp: [' .:-=+', ' .:-=+', ' ·:-=+', ' ·:-=≈+±'], gain: 1, jit: 0.3, lo: 0.55 };
 // patterned materials (anchored to the world, so they move with it)
 MATS[MAT.BRICK] = { pat: (x, y, l) => (l < 0.12 ? ' ' : '[__]'[(x + ((y & 1) << 1)) & 3]) };
 MATS[MAT.WOOD] = { pat: (x, y, l) => (l < 0.1 ? ' ' : l < 0.22 ? '.' : (y & 1) ? '-' : '=') };
 const MAT_CODES = {};   // tier -> mat -> Uint32Array of glyph codes
+MAT_RICH_SET.push(...MATS.filter(Boolean).map(m => (m.ramp ? m.ramp[3] : '')).join(''));
 function matCodes(tier, m) {
   const t = MAT_CODES[tier] || (MAT_CODES[tier] = []);
   if (!t[m]) t[m] = Uint32Array.from([...MATS[m].ramp[tier]].map(c => G(c)));
   return t[m];
 }
-const TIER = { ascii: 0, latin: 1, uni: 2 };
+const TIER = { ascii: 0, latin: 1, uni: 2, uni2: 3 };
 
 // ---------- frame-to-frame steadiness ----------
 // A cell keeps last frame's character unless the new one is clearly better, so
@@ -713,7 +724,9 @@ export function toText(R, grid, e) {
   const shapes = !!lut && n === NS;
   const tier = TIER[e.glyphs], mats = tier !== undefined;
   const cols = grid.cols, rows = grid.rows, N = cols * rows;
-  const gc = grid.code, gf = grid.fg, gb = grid.bg, ga = grid.avg;
+  const gc = grid.code, gf = grid.fg, gb = grid.bg, ga = grid.avg, gf2 = grid.fg2, gb2 = grid.bg2;
+  const grad = !!e.grad && n === NS;   // 2020s: colors shade from the top to the bottom of each cell
+  gf2.fill(0); gb2.fill(0);
   if (HY.n !== N || HY.set !== e.glyphs) {
     HY.n = N; HY.set = e.glyphs; HY.code = new Uint32Array(N); HY.lvl = new Int16Array(N).fill(-1);
   }
@@ -801,7 +814,9 @@ export function toText(R, grid, e) {
         } else {
           const rc = matCodes(tier, mat), last = rc.length - 1;
           let h = Math.imul(wx, 73856093) ^ Math.imul(wy, 19349663); h = Math.imul(h ^ (h >>> 13), 1274126177);
-          let pos = Math.min(1, lv * M.gain) * last + (((h >>> 8) & 1023) / 1023 - 0.5) * M.jit;
+          let lm = Math.min(1, lv * M.gain);
+          if (tier === 3 && M.lo) lm = Math.max((lm - M.lo) / (1 - M.lo), lm * 0.4);
+          let pos = lm * last + (((h >>> 8) & 1023) / 1023 - 0.5) * M.jit;
           let idx = Math.round(pos);
           const prev = hl[ci] - 1000 - mat * 64;     // previous index if same material
           if (prev >= 0 && prev < 64 && Math.abs(pos - prev) < 0.8) idx = prev;
@@ -813,6 +828,17 @@ export function toText(R, grid, e) {
         let li = lv >= 1 ? 63 : (pos + 0.5) | 0;
         if (hl[ci] >= 0 && hl[ci] < 64 && Math.abs(pos - hl[ci]) < HYS_L) li = hl[ci];
         gc[ci] = ramp[li]; hl[ci] = li;
+      }
+      if (grad) {
+        // the top and bottom halves of the patch, so the cell shades between them
+        let tr = 0, tg = 0, tb = 0;
+        for (let a = 0; a < 4; a++) { tr += sr[a]; tg += sg[a]; tb += sb[a]; }
+        tr *= 0.25; tg *= 0.25; tb *= 0.25;
+        const ur = 2 * mr - tr, ug = 2 * mg - tg, ub = 2 * mb - tb;   // bottom half
+        gf[ci] = lift(tr, tg, tb); gf2[ci] = lift(ur, ug, ub);
+        const bgc = qb(tr * bgk, tg * bgk, tb * bgk);
+        gb[ci] = bgc; ga[ci] = bgc; gb2[ci] = qb(ur * bgk, ug * bgk, ub * bgk);
+        continue;
       }
       gf[ci] = lift(mr, mg, mb);
       const bgc = bgk ? qb(mr * bgk, mg * bgk, mb * bgk) : BLACK;
@@ -835,10 +861,10 @@ export function toText(R, grid, e) {
       if (!ok) continue;
     }
     const i = fy * cols + fx;
-    gc[i] = G(tier === 2 && F.uni ? F.uni : F.ch);
-    gf[i] = qb(F.col[0], F.col[1], F.col[2]);
+    gc[i] = G(tier >= 2 && F.uni ? F.uni : F.ch);
+    gf[i] = qb(F.col[0], F.col[1], F.col[2]); gf2[i] = 0;
     // a dimmed patch of the surrounding color, so the dark feature reads as a feature
-    if (F.bg) { const k = Math.max(bgk, 0.3) * 1.6, b = qb(F.bg[0] * k, F.bg[1] * k, F.bg[2] * k); gb[i] = b; ga[i] = b; }
+    if (F.bg) { const k = Math.max(bgk, 0.3) * 1.6, b = qb(F.bg[0] * k, F.bg[1] * k, F.bg[2] * k); gb[i] = b; ga[i] = b; gb2[i] = 0; }
     hl[i] = -1;
   }
   // words

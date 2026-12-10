@@ -15,7 +15,8 @@ A sequel to Larry Bartz's 1989 curses Christmas card (`../index.html`).
    | 1991–95 | ASCII brightness ramp ` .:-=+*#%@` | 3- then 4-bit ANSI, foreground on black | 12–15 fps | CRT |
    | 1996–2003 | printable ASCII, chosen by shape (`/ \ \| _ - ( ) ' ,` on edges) | 8-, 15-, then 16-bit, foreground on black | 18–30 fps | CRT |
    | 2004–15 | + Latin-1 and symbols (`· ° ¬ × ÷ ± « »`) | 24-bit foreground + background | 30–60 fps | LCD, bloom |
-   | 2016–26 | + Greek, math, punctuation (`‾ ∩ ∪ ≈ ≡ Λ Δ Ω`), denser grid | 24-bit foreground + background | 60 fps | bloom |
+   | 2016–19 | + Greek, math, punctuation (`‾ ∩ ∪ ≈ ≡ Λ Δ Ω`), denser grid | 24-bit foreground + background | 60 fps | bloom |
+   | 2020–26 | + finer steps (`˙ ∘ ∗ ∧`), shading within each material (moon craters, snow in shadow), soft `˙ · ∙` snow | 24-bit, shaded top-to-bottom within each cell | 60 fps | bloom |
 
    They land on a roof and Santa goes down the chimney.
 4. **Inside** — cookies, egg nog, four stockings, and a line from Clement Clarke Moore (1823).
