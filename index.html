@@ -58,8 +58,8 @@
   dialog pre { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; color: #9c9; white-space: pre-wrap; }
   dialog a { color: #8bf; }
   dialog code { color: #eee; }
-  #endbar { display: none; gap: .8em; margin-top: 10px; justify-content: center; flex-wrap: wrap; }
-  #endbar.show { display: flex; animation: fadein 1.2s; }
+  #endbar { display: flex; visibility: hidden; gap: .8em; margin-top: 10px; justify-content: center; flex-wrap: wrap; }
+  #endbar.show { visibility: visible; animation: fadein 1.2s; }
   #endbar button {
     font: inherit; color: #cfc; background: #1b2a1b; border: 1px solid #3f6a3f; border-radius: 6px; padding: 3px 12px; cursor: pointer;
   }
@@ -1314,7 +1314,7 @@ probe.textContent = '0'.repeat(10);
 document.body.appendChild(probe);
 function fit() {
   const chEm = probe.getBoundingClientRect().width / 1000;
-  const below = document.getElementById('bar').offsetHeight + document.getElementById('credit').offsetHeight + 30;
+  const below = document.getElementById('bar').offsetHeight + document.getElementById('endbar').offsetHeight + 10 + document.getElementById('credit').offsetHeight + 30;
   const wEm = 80 * chEm + 3 + 1.2, hEm = 24 * 1.2 + 2.4 + 1.2;
   const fs = Math.min((innerWidth - 24) / wEm, (innerHeight - below - 24) / hEm, 40);
   crtEl.style.fontSize = Math.max(4, fs) + 'px';

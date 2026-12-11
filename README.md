@@ -32,7 +32,8 @@ This version runs in a web browser. `index.html` is a single file with no depend
 | `?screen=amber` | `color`, `green` or `amber` |
 | `?from=Your%20Name` | replaces the FROMWHO line ("Feel free to modify the defined string FROMWHO to reflect you, your organization, your site, whatever.") |
 
-Press **R** or click **Replay** to run it again. After the reindeer land, the tree keeps
+Press **R** or click **Replay** to run it again. After the reindeer land, buttons offer the
+original Unix source ([`asciixmas.c`](asciixmas.c)) and just the song lyrics from its comments, and the tree keeps
 twinkling.
 
 ## 1989–2026
