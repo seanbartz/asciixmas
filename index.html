@@ -1946,7 +1946,7 @@ function updateShare() {
   copyMsg.textContent = '';
 }
 document.getElementById('shareBtn').addEventListener('click', () => {
-  fromInput.value = params.get('from') || '';
+  fromInput.value = (params.get('from') || '').slice(0, 66);
   updateShare();
   document.getElementById('share').showModal();
   fromInput.focus();
