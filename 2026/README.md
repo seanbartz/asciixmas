@@ -1,6 +1,8 @@
-# asciixmas 1989–2026
+# asciixmas 1989–2026 · text edition
 
-A sequel to Larry Bartz's 1989 curses Christmas card (`../index.html`).
+A sequel to Larry Bartz's 1989 curses Christmas card (`../index.html`). This edition draws
+every scene from 1991 on with ordinary text characters, like classic ASCII art; the block-
+character edition is in `../2026/`.
 
 1. **1989** — the original program, unchanged, on a green-phosphor terminal at 9600 bps.
 2. **The prelude** — Rudolph trots off the card, finds Santa's sleigh and team in the snow,
