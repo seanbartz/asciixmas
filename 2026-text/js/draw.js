@@ -366,7 +366,7 @@ export function deer(R, x, y, s, phase, opts = {}) {
   else R.circle(8.88, -6.4, 0.22, C([0.12, 0.06, 0.05]));
   // in text art, features are characters: an eye, and Rudolph's nose
   if (sil < 0.5) {
-    R.mark(7.6, -6.95, 'o', [0.05, 0.03, 0.02], { size: 1.9, min: 3.5, uni: '•', bg: body, expect: C([0.02, 0.02, 0.02]) });
+    R.mark(7.6, -6.95, 'o', [0.05, 0.03, 0.02], { size: 1.9, min: 3.5, uni: '•', bg: body, expect: C([0.02, 0.02, 0.02]), need: [MAT.FUR] });
     if (opts.rudolph) R.mark(8.95, -6.4, '@', [1, 0.15, 0.1], { size: 1.9, min: 2.2, uni: '●' });
   }
   R.pop();
