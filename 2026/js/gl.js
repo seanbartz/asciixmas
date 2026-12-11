@@ -4,8 +4,9 @@
 // A fragment shader draws every cell. Block elements, quadrants, sextants,
 // octants, braille, shades and box drawing are drawn procedurally so they
 // look identical on every device; everything else comes from a glyph atlas
-// rendered with the system's monospace font. A post pass adds CRT curvature,
-// scanlines, phosphor persistence, bloom and glitches.
+// rendered with the system's monospace font, and can also be printed double
+// size (or larger), like a VT100's double-width/double-height lines. A post
+// pass adds CRT curvature, scanlines, phosphor persistence, bloom and glitches.
 
 export const FONT = `"DejaVu Sans Mono", Menlo, Consolas, "Liberation Mono", "Courier New", monospace`;
 
@@ -17,7 +18,7 @@ void main(){ vUv = aPos*0.5+0.5; gl_Position = vec4(aPos,0.,1.); }`;
 const GRID_FS = `#version 300 es
 precision highp float; precision highp int; precision highp usampler2D;
 uniform usampler2D uCode;
-uniform sampler2D uFg, uBg, uAtlas;
+uniform sampler2D uFg, uBg, uFg2, uBg2, uAtlas;
 uniform vec2 uCanvas, uOrigin, uCell, uSlot, uAtlasSize;
 uniform ivec2 uGrid;
 uniform int uAtlasCols;
@@ -50,6 +51,11 @@ void main(){
   uint cd = texelFetch(uCode, c, 0).r;
   vec3 fg = texelFetch(uFg, c, 0).rgb;
   vec3 bg = texelFetch(uBg, c, 0).rgb;
+  // optional second colors at the bottom of the cell: shade smoothly from top to bottom
+  vec4 fg2 = texelFetch(uFg2, c, 0), bg2 = texelFetch(uBg2, c, 0);
+  float gy = clamp((l.y - 0.2) / 0.6, 0., 1.);
+  if (fg2.a > 0.5) fg = mix(fg, fg2.rgb, gy);
+  if (bg2.a > 0.5) bg = mix(bg, bg2.rgb, gy);
   uint kind = cd >> 21u;
   uint pr = cd & 0x1FFFFFu;
   vec2 px = l * uCell;
@@ -114,6 +120,13 @@ void main(){
     float len = length(uCell);
     if ((pr & 1u) == 1u) a = max(a, clamp(lw*.5 - abs(px.x*uCell.y + px.y*uCell.x - uCell.x*uCell.y)/len + .5, 0., 1.));
     if ((pr & 2u) == 2u) a = max(a, clamp(lw*.5 - abs(px.x*uCell.y - px.y*uCell.x)/len + .5, 0., 1.));
+  } else if (kind == 9u) {            // part of a double-size (or larger) character, as on a VT100
+    int s = int(pr & 0xFFFu);
+    float sc = float((pr >> 16u) & 3u) + 1.;
+    vec2 part = vec2(float((pr >> 12u) & 3u), float((pr >> 14u) & 3u));
+    vec2 slot = vec2(float(s % uAtlasCols), float(s / uAtlasCols));
+    vec2 uv = (slot * uSlot + vec2(1.) + (part + l) / sc * (uSlot - 2.)) / uAtlasSize;
+    a = smoothstep(0.2, 0.7, texture(uAtlas, uv).a);
   }
   o = vec4(mix(bg, fg, a), 1.);
 }`;
@@ -201,6 +214,8 @@ export class Renderer {
     this.tCode = this.dataTex();
     this.tFg = this.dataTex();
     this.tBg = this.dataTex();
+    this.tFg2 = this.dataTex();
+    this.tBg2 = this.dataTex();
     this.dims = [0, 0];
 
     // glyph atlas
@@ -342,10 +357,14 @@ export class Renderer {
     let lastCp = -1, lastSlot = 0;
     for (let i = 0; i < n; i++) {
       const c = src[i];
-      if ((c >>> 21) === 1) {
+      const kind = c >>> 21;
+      if (kind === 1) {
         const cp = c & 0x1FFFFF;
         if (cp !== lastCp) { lastCp = cp; lastSlot = this.slot(cp); }
         dst[i] = (1 << 21) | lastSlot;
+      } else if (kind === 9) {
+        const s = this.slot(c & 0xFFF);
+        dst[i] = s < 4096 ? ((c & ~0xFFF) | s) >>> 0 : 0;
       } else dst[i] = c;
     }
     const fresh = this.dims[0] !== cols || this.dims[1] !== rows;
@@ -358,6 +377,8 @@ export class Renderer {
     put(this.tCode, gl.R32UI, gl.RED_INTEGER, gl.UNSIGNED_INT, dst);
     put(this.tFg, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(grid.fg.buffer));
     put(this.tBg, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(grid.bg.buffer));
+    put(this.tFg2, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(grid.fg2.buffer));
+    put(this.tBg2, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(grid.bg2.buffer));
   }
 
   render(fx, time) {
@@ -376,6 +397,8 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.tFg); gl.uniform1i(p.u('uFg'), 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.tBg); gl.uniform1i(p.u('uBg'), 2);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.tAtlas); gl.uniform1i(p.u('uAtlas'), 3);
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.tFg2); gl.uniform1i(p.u('uFg2'), 4);
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.tBg2); gl.uniform1i(p.u('uBg2'), 5);
     gl.uniform2f(p.u('uCanvas'), w, h);
     gl.uniform2f(p.u('uOrigin'), L.ox, L.oy);
     gl.uniform2f(p.u('uCell'), L.cw, L.ch);
@@ -403,7 +426,9 @@ export class Renderer {
     gl.uniform1f(p.u('uScan'), fx.scan || 0);
     gl.uniform1f(p.u('uScanN'), Math.min(rows * 8, h / 3));
     gl.uniform1f(p.u('uMask'), fx.mask || 0);
-    gl.uniform1f(p.u('uBloom'), fx.bloom || 0);
+    // small characters (phones) blur together under heavy bloom: soften it there
+    const cssCell = L.cw * (this.canvas.clientWidth ? this.canvas.clientWidth / w : 1);
+    gl.uniform1f(p.u('uBloom'), (fx.bloom || 0) * Math.min(1, Math.max(0.45, (cssCell - 3.5) / 4)));
     gl.uniform1f(p.u('uDecay'), fx.decay || 0);
     gl.uniform1f(p.u('uVig'), fx.vig || 0);
     gl.uniform1f(p.u('uGlitch'), fx.glitch || 0);

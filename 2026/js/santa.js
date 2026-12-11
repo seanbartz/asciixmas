@@ -37,6 +37,8 @@
 //
 // Returns world-space anchors: { head, mouth, nose, eye, handL, handR, top, belly, sack }.
 
+import { MAT } from './grid.js';
+
 const C = {
   red: [0.84, 0.07, 0.09], redD: [0.52, 0.03, 0.06], redL: [1.0, 0.32, 0.27],
   pants: [0.7, 0.05, 0.07],
@@ -322,16 +324,22 @@ export function drawSanta(R, x, y, s = 1, pose = {}) {
     if (tilt) { const nx = side ? 0.6 : 0, ny = -15.5 + hy; R.translate(nx, ny); R.rotate(tilt); R.translate(-nx, -ny); }
   }
   const sm = pose.smile === undefined ? 0.6 : pose.smile;
+  const FUR = A > 0.6 ? MAT.BEARD : 0;
+  // features as characters (text art), when the face is big enough and actually visible
+  const feat = (lx, ly, ch, col, expect, uni) => { if (A > 0.6) R.mark(lx, ly, ch, col, { size: 4.7, min: 7, uni, bg: P.skin, expect }); };
   if (!side) {
+    R.mat = FUR;
     ell(R, 0, -17.7 + hy, 3.05, 2.5, P.fur, A);                     // hair
     ell(R, 0, -15.0 + hy, 3.7, 3.3, P.fur, A);                      // beard
     R.poly([[-3.1, -14.3 + hy], [3.1, -14.3 + hy], [0, -10.9 + hy]], P.fur, A);
     ell(R, 0, -13.3 + hy, 2.3, 1.5, P.furD, 0.35 * A);
     R.capsule(-1.6, -13.6 + hy, -0.8, -12.2 + hy, 0.35, P.furD, 0.5 * A);
     R.capsule(1.5, -13.7 + hy, 0.9, -12.3 + hy, 0.35, P.furD, 0.5 * A);
+    R.mat = A > 0.6 ? MAT.SKIN : 0;
     ell(R, 0, -17.9 + hy, 2.35, 2.25, P.skin, A);                    // face
     ell(R, 0.9, -17.2 + hy, 1.2, 1.4, P.skinD, 0.25 * A);
     for (const i of [-1, 1]) R.circle(i * 1.45, -17.0 + hy, 0.8, P.cheek, 0.7 * A);
+    R.mat = 0;
     // eyes
     const lk = (pose.look || 0) * 0.15;
     for (const i of [-1, 1]) {
@@ -344,6 +352,8 @@ export function drawSanta(R, x, y, s = 1, pose = {}) {
         R.circle(ex + 0.1, ey - 0.16, 0.13, P.white, A);
       }
       R.capsule(i * 0.35, -19.1 + hy - (pose.brow || 0) * 0.3, i * 1.55, -19.3 + hy - (pose.brow || 0) * 0.3, 0.6, P.fur, A);
+      if (i === 1 && (pose.wink || 0) > 0.5) feat(ex, ey, '-', P.eye, P.eye);
+      else feat(ex, ey, 'o', P.eye, P.eye, '•');
     }
     anchors.eye = WL(0.88, -18.35 + hy);
     // mouth (under the mustache)
@@ -356,31 +366,39 @@ export function drawSanta(R, x, y, s = 1, pose = {}) {
       R.capsule(0, my + 0.1 + sm * 0.3, 0.6, my + 0.1, 0.3, P.mouth, A);
     }
     anchors.mouth = WL(0, my + 0.3);
+    if (mouthOpen > 0.3) feat(0, my + 0.15 + mouthOpen * 0.35, 'O', P.mouth, P.mouth);
     // nose
     R.circle(0, -17.3 + hy, 0.66, P.nose, A);
     R.circle(-0.2, -17.52 + hy, 0.2, P.white, 0.55 * A);
     anchors.nose = WL(0, -17.3 + hy);
     // mustache
+    R.mat = FUR;
     for (const i of [-1, 1]) {
       ell(R, i * 1.15, -16.45 + hy, 1.45, 0.65, P.fur, A, i * 0.22);
       R.circle(i * 2.45, -16.8 + hy, 0.38, P.fur, A);
     }
+    R.mat = 0;
     // hat
     R.poly([[-2.55, -19.3 + hy], [2.55, -19.3 + hy], [2.1, -21.0 + hy], [1.0, -22.2 + hy], [-0.6, -22.6 + hy], [-2.15, -21.4 + hy]], P.red, A);
     ell(R, -1.0, -20.6 + hy, 1.0, 0.8, P.redL, 0.3 * A);
     const sway = walk === null ? 0 : Math.sin(walk) * 0.25;
     R.polyline([[-0.3, -22.3 + hy], [2.3, -22.5 + hy], [3.5 + sway, -21.1 + hy]], 1.3, P.red, A);
+    R.mat = FUR;
     R.circle(3.75 + sway, -20.3 + hy, 0.9, P.fur, A);
     R.capsule(-2.8, -19.45 + hy, 2.8, -19.45 + hy, 1.55, P.fur, A);
+    R.mat = 0;
     R.capsule(-2.6, -19.05 + hy, 2.6, -19.05 + hy, 0.45, P.furD, 0.4 * A);
     anchors.top = WL(0, -22.6 + hy);
     anchors.head = WL(0, -17.8 + hy);
   } else {
+    R.mat = FUR;
     ell(R, -0.5, -17.4 + hy, 2.4, 2.4, P.fur, A);                    // hair
     ell(R, 1.0, -15.2 + hy, 3.0, 3.2, P.fur, A);                     // beard
     R.poly([[-1.3, -14.1 + hy], [3.6, -14.3 + hy], [1.8, -10.9 + hy]], P.fur, A);
     ell(R, 0.8, -13.4 + hy, 1.8, 1.4, P.furD, 0.35 * A);
+    R.mat = A > 0.6 ? MAT.SKIN : 0;
     ell(R, 1.0, -17.9 + hy, 2.1, 2.25, P.skin, A);                    // face
+    R.mat = 0;
     ell(R, -0.6, -17.6 + hy, 1.1, 1.6, P.fur, A);                     // hair over the ear
     R.circle(1.85, -17.0 + hy, 0.78, P.cheek, 0.7 * A);
     const ex = 1.95, ey = -18.35 + hy;
@@ -393,6 +411,7 @@ export function drawSanta(R, x, y, s = 1, pose = {}) {
     }
     R.capsule(1.3, -19.15 + hy, 2.5, -19.25 + hy, 0.6, P.fur, A);
     anchors.eye = WL(ex, ey);
+    if ((pose.wink || 0) > 0.5) feat(ex, ey, '-', P.eye, P.eye); else feat(ex, ey, 'o', P.eye, P.eye, '•');
     const my = -15.8 + hy;
     if (mouthOpen > 0.05) {
       ell(R, 2.35, my + 0.15 + mouthOpen * 0.35, 0.6 + 0.2 * mouthOpen, 0.2 + 0.65 * mouthOpen, P.mouth, A);
@@ -400,18 +419,23 @@ export function drawSanta(R, x, y, s = 1, pose = {}) {
       R.capsule(1.8, my + 0.1 + sm * 0.25, 2.6, my + 0.1, 0.3, P.mouth, A);
     }
     anchors.mouth = WL(2.4, my + 0.3);
+    if (mouthOpen > 0.3) feat(2.35, my + 0.15 + mouthOpen * 0.35, 'O', P.mouth, P.mouth);
     R.circle(3.05, -17.4 + hy, 0.7, P.nose, A);
     R.circle(2.85, -17.62 + hy, 0.2, P.white, 0.55 * A);
     anchors.nose = WL(3.05, -17.4 + hy);
+    R.mat = FUR;
     ell(R, 2.25, -16.45 + hy, 1.5, 0.62, P.fur, A, 0.12);
     R.circle(3.6, -16.75 + hy, 0.38, P.fur, A);
+    R.mat = 0;
     // hat (tip flops backward)
     R.poly([[-1.9, -19.3 + hy], [3.0, -19.3 + hy], [2.3, -21.1 + hy], [0.7, -22.4 + hy], [-1.2, -22.2 + hy]], P.red, A);
     ell(R, 1.6, -20.6 + hy, 1.0, 0.7, P.redL, 0.3 * A);
     const sway = walk === null ? 0 : Math.cos(walk * 2) * 0.3;
     R.polyline([[0.2, -22.2 + hy], [-2.4, -22.1 + hy], [-3.6, -20.7 + sway + hy]], 1.3, P.red, A);
+    R.mat = FUR;
     R.circle(-3.85, -19.9 + sway + hy, 0.9, P.fur, A);
     R.capsule(-2.1, -19.45 + hy, 3.2, -19.45 + hy, 1.55, P.fur, A);
+    R.mat = 0;
     R.capsule(-1.9, -19.05 + hy, 3.0, -19.05 + hy, 0.45, P.furD, 0.4 * A);
     anchors.top = WL(0.5, -22.4 + hy);
     anchors.head = WL(1.0, -17.8 + hy);

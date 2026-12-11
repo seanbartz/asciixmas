@@ -3,6 +3,7 @@
 // and only becomes characters at the end. `D` (detail) runs 0..1 over 1996–2026.
 import { GROUND_Y } from './layout.js';
 import { h2, hash, noise1, clamp, smooth, lerp, LIGHTS } from './world.js';
+import { MAT } from './grid.js';
 
 const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -20,8 +21,10 @@ export function dot(R, wx, wy, col, a = 1, add = true) {
 // ---------- sky ----------
 export function sky(R, cam, e, t) {
   const g = GROUND_Y;
+  R.mat = MAT.SKY;
   if (e.kind === 'ansi') { R.vgrad([[cam.y0, [0, 0, 0]], [g - 16, [0, 0, 0.04]], [g - 4, [0.05, 0.05, 0.3]], [g, [0.1, 0.1, 0.45]]]); return; }
   R.vgrad([[cam.y0, [0.004, 0.008, 0.045]], [g - 28, [0.02, 0.035, 0.13]], [g - 6, [0.07, 0.08, 0.24]], [g, [0.13, 0.12, 0.3]]]);
+  R.mat = 0;
 }
 
 export function stars(R, cam, e, t, n = 140) {
@@ -39,12 +42,14 @@ export function stars(R, cam, e, t, n = 140) {
 
 export function moon(R, x, y, r, e, t, k = 1) {
   if (e.f.moonGlow) R.glow(x, y, r * 2.2, [0.22, 0.24, 0.32], 0.55 * k, 2);
+  R.mat = MAT.MOON;
   R.circle(x, y, r, [0.97 * k, 0.95 * k, 0.84 * k]);
   if (e.detail > 0.25) {
     const cr = [[-0.3, -0.25, 0.22], [0.35, 0.1, 0.18], [-0.05, 0.4, 0.14], [0.25, -0.45, 0.1], [-0.45, 0.2, 0.09]];
     for (const [a, b, s] of cr) R.circle(x + a * r, y + b * r, s * r, [0.84 * k, 0.82 * k, 0.74 * k], 0.85);
     R.ellipse(x + 0.12 * r, y + 0.1 * r, r * 0.95, r * 0.95, [0.6, 0.6, 0.62], 0.12);
   }
+  R.mat = 0;
 }
 
 export function aurora(R, cam, e, t, k = 1) {
@@ -67,7 +72,9 @@ export function hills(R, cam, e, t, layer, n) {
   const amp = [11, 8, 5][layer];
   const col = mixc([0.18, 0.22, 0.42], [0.42, 0.47, 0.68], layer / 2);
   const off = cam.x0 * (1 - p);
+  R.mat = MAT.SNOW;
   R.fillBelow(x => { const lx = x - off; return base - (noise1(lx / 24, layer + 7) * 0.65 + noise1(lx / 9, layer + 17) * 0.35) * amp; }, col);
+  R.mat = 0;
   // village lights on the far hills
   if (e.year >= 2005 && layer === 0) {
     for (let i = 0; i < 40; i++) {
@@ -82,9 +89,11 @@ export function hills(R, cam, e, t, layer, n) {
 
 export function ground(R, cam, e, t) {
   const y0 = GROUND_Y;
+  R.mat = MAT.SNOW;
   R.rect(cam.x0 - 2, y0 - 0.4, cam.W + 4, cam.y0 + cam.H - y0 + 3, [0.72, 0.77, 0.92]);
   if (e.detail > 0.1) {
     R.rect(cam.x0 - 2, y0 + 3, cam.W + 4, cam.y0 + cam.H - y0, [0.6, 0.65, 0.84], 0.6);
+    R.mat = 0;
     // sparkles in the snow
     if (e.year >= 2008) for (let i = 0; i < 50; i++) {
       const span = cam.W + 10;
@@ -94,6 +103,7 @@ export function ground(R, cam, e, t) {
       if (b > 0.05) dot(R, x, y, [1, 1, 1], b, false);
     }
   }
+  R.mat = 0;
 }
 
 // ---------- houses ----------
@@ -117,13 +127,16 @@ export function house(R, h, X, gy, e, t, opts = {}) {
   }
   if (chim && !opts.chimneyFront && !opts.skipChimney) drawChimney(R, chim, ridgeY, dim, D);
   // walls
+  R.mat = MAT.WOOD;
   R.rect(X, wallTop, h.w, h.wallH, wall);
   if (D > 0.3) {
     for (let y = wallTop + 1.2; y < gy; y += 1.2) R.rect(X, y, h.w, 0.12, mul(wall, 0.8), 0.7);
     R.rect(X, wallTop, h.w * 0.18, h.wallH, [0, 0, 0], 0.18);
   }
   // roof + snow
+  R.mat = 0;
   R.poly(roofPts, roof);
+  R.mat = MAT.SNOW;
   if (h.landing) {
     R.poly([[X - ov, wallTop + 0.4], [X + h.w + ov, wallTop + 0.4], [X + h.w - h.roofH + 0.5, ridgeY + 0.6], [X + h.roofH - 0.5, ridgeY + 0.6]], mul(roof, 1.15), 0.5);
     R.poly([[X + h.roofH - 0.6, ridgeY - 0.5], [X + h.w - h.roofH + 0.6, ridgeY - 0.5], [X + h.w - h.roofH + 2.5, ridgeY + 2.4], [X + h.roofH - 2.5, ridgeY + 2.4]], snow);
@@ -137,6 +150,7 @@ export function house(R, h, X, gy, e, t, opts = {}) {
   }
   // snow along the eave
   R.rect(X - ov, wallTop + 0.1, h.w + ov * 2, 0.6, snow, 0.9);
+  R.mat = 0;
   // windows
   const winC = mul([1, 0.78, 0.38], dim);
   const nW = Math.max(1, Math.floor((h.w - 4) / (h.landing ? 7 : 5)));
@@ -147,7 +161,9 @@ export function house(R, h, X, gy, e, t, opts = {}) {
     const wy = wallTop + h.wallH * 0.28, ww = 2.6, wh = Math.min(3, h.wallH * 0.34);
     const lit = h2(h.seed, i) < 0.8;
     if (lit && f.noseGlow && !far) R.glow(wx + ww / 2, wy + wh / 2, 2.2, [0.5, 0.33, 0.1], 0.45 * dim, 2);
+    R.mat = lit ? MAT.GLASS : 0;
     R.rect(wx, wy, ww, wh, lit ? winC : mul([0.1, 0.12, 0.2], dim));
+    R.mat = 0;
     if (lit && f.interiors && h2(h.seed, i + 9) < 0.5) {
       R.poly([[wx + 0.8, wy + wh], [wx + 1.9, wy + wh], [wx + 1.35, wy + 0.5]], [0.08, 0.32, 0.12]);
       dot(R, wx + 1.2, wy + wh * 0.6, [1, 0.2, 0.2], 1, false); dot(R, wx + 1.5, wy + wh * 0.8, [0.3, 0.6, 1], 1, false);
@@ -213,17 +229,23 @@ export function house(R, h, X, gy, e, t, opts = {}) {
 
 export function drawChimney(R, c, ridgeY, dim, D) {
   const brick = mul([0.5, 0.18, 0.12], dim);
+  R.mat = MAT.BRICK;
   R.rect(c.x, c.top, c.w, ridgeY - c.top + 3, brick);
   if (D > 0.3) for (let y = c.top + 0.9; y < ridgeY + 1; y += 0.9) R.rect(c.x, y, c.w, 0.12, mul(brick, 0.6));
+  R.mat = 0;
   R.rect(c.x - 0.35, c.top - 0.6, c.w + 0.7, 0.9, mul([0.42, 0.15, 0.1], dim));
+  R.mat = MAT.SNOW;
   R.rect(c.x - 0.4, c.top - 1.2, c.w + 0.8, 0.7, mul([0.88, 0.92, 1], dim));
+  R.mat = 0;
 }
 
 function snowman(R, x, gy, D, t) {
   const w = [0.92, 0.95, 1];
+  R.mat = MAT.SNOW;
   R.circle(x, gy - 1.3, 1.4, w);
   R.circle(x, gy - 3.4, 1.0, w);
   R.circle(x, gy - 4.9, 0.7, w);
+  R.mat = 0;
   if (D > 0.3) {
     dot(R, x - 0.25, gy - 5.05, [0, 0, 0], 1, false); dot(R, x + 0.25, gy - 5.05, [0, 0, 0], 1, false);
     R.poly([[x, gy - 4.85], [x + 0.9, gy - 4.7], [x, gy - 4.6]], [1, 0.5, 0.1]);
@@ -250,8 +272,11 @@ export function tree(R, tr, X, gy, e, t, dim = 1) {
   R.rect(cx - 0.4, gy - 1.6, 0.8, 1.8, mul([0.3, 0.18, 0.1], dim));
   for (let i = 0; i < tiers; i++) {
     const k = i / tiers, w = tr.w * (1 - k * 0.72) / 2, y0 = gy - 1.2 - tr.h * k, y1 = y0 - tr.h * 0.45;
+    R.mat = MAT.PINE;
     R.poly([[cx - w, y0], [cx + w, y0], [cx, y1]], green);
+    R.mat = MAT.SNOW;
     R.poly([[cx - w * 0.6, y0 - (y0 - y1) * 0.35], [cx + w * 0.55, y0 - (y0 - y1) * 0.4], [cx, y1]], snow, 0.75);
+    R.mat = 0;
   }
   if (tr.lit && e.f.lawn) {
     for (let i = 0; i < 10; i++) {
@@ -305,6 +330,7 @@ export function deer(R, x, y, s, phase, opts = {}) {
   leg(2.1, -3.8, bB, bB - lerp(0, 0.6, fly), dark, 0.48);
   // tail, body, belly
   R.ellipse(0.9, -4.9, 0.55, 0.35, C([0.92, 0.9, 0.86]), 1, -0.5);
+  R.mat = sil > 0.5 ? 0 : MAT.FUR;
   R.ellipse(4.0, -4.3, 3.0, 1.45, body, 1, -0.06);
   if (D > 0.2) R.ellipse(4.2, -3.5, 2.2, 0.55, belly, 0.9, -0.04);
   if (D > 0.5) R.ellipse(3.6, -5.2, 2.2, 0.35, mul(body, 1.25), 0.5, -0.05);
@@ -313,6 +339,7 @@ export function deer(R, x, y, s, phase, opts = {}) {
   if (D > 0.3) R.capsule(6.3, -4.4, 7.2, -5.8, 0.6, belly, 0.8);
   R.ellipse(7.45, -6.75, 0.95, 0.62, body, 1, -0.25);
   R.ellipse(8.35, -6.45, 0.62, 0.4, mul(body, 1.08), 1, 0.1);
+  R.mat = 0;
   // antlers
   const aw = 0.28;
   R.polyline([[7.15, -7.25], [6.8, -8.4], [6.25, -9.25], [5.45, -9.7]], aw, antler);
@@ -337,6 +364,11 @@ export function deer(R, x, y, s, phase, opts = {}) {
   // nose
   if (opts.rudolph) R.circle(8.9, -6.4, 0.36, mixc([1, 0.08, 0.06], [0.5, 0, 0], sil * 0.5));
   else R.circle(8.88, -6.4, 0.22, C([0.12, 0.06, 0.05]));
+  // in text art, features are characters: an eye, and Rudolph's nose
+  if (sil < 0.5) {
+    R.mark(7.6, -6.95, 'o', [0.05, 0.03, 0.02], { size: 1.9, min: 3.5, uni: '•', bg: body, expect: C([0.02, 0.02, 0.02]) });
+    if (opts.rudolph) R.mark(8.95, -6.4, '@', [1, 0.15, 0.1], { size: 1.9, min: 2.2, uni: '●' });
+  }
   R.pop();
 }
 // world position of a deer's nose / collar (for glow and reins)
@@ -370,11 +402,14 @@ export function sleigh(R, x, y, s, t, opts = {}) {
     R.capsule(sx + 0.8, -8.6, hx, hy, 0.95, red);
     R.circle(hx, hy, 0.5, C([0.08, 0.06, 0.05]));
     R.circle(sx + 0.3, -10.6, 1.05, C([1, 0.78, 0.64]));
+    R.mat = sil > 0.5 ? 0 : MAT.BEARD;
     R.ellipse(sx + 0.55, -9.7, 1.25, 1.15, C([0.95, 0.95, 0.95]));
+    R.mat = 0;
     if (D > 0.4) { R.circle(sx + 1.2, -10.4, 0.25, C([0.95, 0.4, 0.4])); R.circle(sx + 0.75, -10.85, 0.13, C([0.05, 0.05, 0.1])); }
     R.poly([[sx - 1.0, -11.2], [sx + 1.6, -11.2], [sx - 0.4, -13.6], [sx - 1.8, -13.0]], red);
     R.rect(sx - 1.2, -11.6, 2.9, 0.7, C([0.95, 0.95, 0.95]), 1, 0.3);
     R.circle(sx - 1.9, -12.9, 0.5, C([0.98, 0.98, 0.98]));
+    if (sil < 0.5) R.mark(sx + 0.75, -10.85, 'o', [0.08, 0.05, 0.05], { size: 2.1, min: 3.5, uni: '•', bg: C([1, 0.78, 0.64]), expect: C([0.05, 0.05, 0.1]) });
   }
   // body
   const body = [[0.6, -9.2], [-0.3, -6.5], [1.6, -2.3], [15.6, -2.3], [18.3, -3.8], [18.9, -6.6], [17.6, -7.0], [16.0, -5.4], [6.4, -5.6], [3.4, -9.5]];

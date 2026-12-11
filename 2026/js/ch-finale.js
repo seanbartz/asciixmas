@@ -1,7 +1,7 @@
 // Chapter 5: back on the roof. Santa pops out of the chimney, hops into the
 // sleigh, and they fly off past the moon. Then the end card.
 import { era } from './era.js';
-import { camera, toGrid, rgb } from './grid.js';
+import { camera, toText, rgb } from './grid.js';
 import { GROUND_Y } from './layout.js';
 import { X_STOP, FORM_PIX, SCENE, LAND, hash, clamp, smooth, lerp } from './world.js';
 import { sky, stars, moon, aurora, hills, ground, house, drawChimney, tree, lamp, deer, deerPoint, sleigh, dot } from './draw.js';
@@ -128,10 +128,11 @@ export const finaleChapter = {
       const ccx = cam.x0 + cam.W / 2, ccy = cam.y0 + cam.H * 0.4;
       const a1 = smooth(T.card + 0.5, T.card + 2.5, t), a2 = smooth(T.card + 2, T.card + 4, t), a3 = smooth(T.card + 3.5, T.card + 5.5, t);
       R.text('asciixmas', ccx, ccy, big, [0.35, 1, 0.5], { align: 'center', font: 'ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace', alpha: a1, maxW: cam.W * 0.9 });
-      R.text('1989 – 2026', ccx, ccy + big * 0.85, big * 0.32, [0.95, 0.85, 0.55], { align: 'center', alpha: a2, maxW: cam.W * 0.9 });
-      R.text('From Larry Bartz and Sean Bartz', ccx, ccy + big * 1.35, big * 0.27, [0.92, 0.92, 0.96], { align: 'center', alpha: a3, maxW: cam.W * 0.9 });
+      // the small lines stay words: printed as real characters, double size where they fit
+      R.label('1989 – 2026', ccx, ccy + big * 0.85, big * 0.32, [0.95, 0.85, 0.55], { align: 'center', alpha: a2, maxW: cam.W * 0.9 });
+      R.label('From Larry Bartz and Sean Bartz', ccx, ccy + big * 1.35, big * 0.27, [0.92, 0.92, 0.96], { align: 'center', alpha: a3, maxW: cam.W * 0.9 });
     }
-    toGrid(R, grid, e.mode, e.quant, false);
+    toText(R, grid, e);
     // a few glyph stars
     for (let i = 0; i < 14; i++) {
       const b = Math.sin(t * (0.8 + hash(i) * 1.5) + i * 2);

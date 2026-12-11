@@ -1,8 +1,10 @@
 // Character grid, glyph encoding, palettes, and a small software rasterizer
-// whose pixels are turned back into characters (half blocks, quadrants,
-// sextants, octants) the way modern terminal image viewers do it.
+// whose pixels are turned back into ordinary text characters, the way ASCII
+// art converters do it: each cell's little patch of pixels is matched against
+// the shapes of real glyphs (/ \ | _ - ( ) o O # @ ...) and colored.
+import { FONT } from './gl.js';
 
-export const K = { SPACE: 0, ATLAS: 1, MASK: 2, SEXT: 3, BRAILLE: 4, SHADE: 5, EIGHTH: 6, BOX: 7, DIAG: 8 };
+export const K = { SPACE: 0, ATLAS: 1, MASK: 2, SEXT: 3, BRAILLE: 4, SHADE: 5, EIGHTH: 6, BOX: 7, DIAG: 8, BIG: 9 };
 export const code = (kind, p) => ((kind << 21) | p) >>> 0;
 
 // ---------- colors: packed little-endian RGBA (0xAABBGGRR) ----------
@@ -89,17 +91,21 @@ export class Grid {
     this.fg = new Uint32Array(n);
     this.bg = new Uint32Array(n);
     this.avg = new Uint32Array(n);
+    // optional colors at the bottom of the cell (2020s: colors shade from top to bottom
+    // within a cell); 0 = none, the cell is flat
+    this.fg2 = new Uint32Array(n);
+    this.bg2 = new Uint32Array(n);
   }
   clear(bg = BLACK) {
-    this.code.fill(0); this.fg.fill(WHITE); this.bg.fill(bg); this.avg.fill(bg);
+    this.code.fill(0); this.fg.fill(WHITE); this.bg.fill(bg); this.avg.fill(bg); this.fg2.fill(0); this.bg2.fill(0);
   }
   set(x, y, c, fg, bg) {
     x = Math.floor(x); y = Math.floor(y);
     if (x < 0 || y < 0 || x >= this.cols || y >= this.rows) return;
     const i = y * this.cols + x;
     this.code[i] = c;
-    if (fg !== undefined) this.fg[i] = fg;
-    if (bg !== undefined && bg !== null) { this.bg[i] = bg; this.avg[i] = bg; }
+    if (fg !== undefined) { this.fg[i] = fg; this.fg2[i] = 0; }
+    if (bg !== undefined && bg !== null) { this.bg[i] = bg; this.avg[i] = bg; this.bg2[i] = 0; }
   }
   put(x, y, ch, fg, bg) { this.set(x, y, G(ch), fg, bg); }
   // put a glyph over whatever is there, using the cell's average color as background
@@ -107,7 +113,24 @@ export class Grid {
     x = Math.floor(x); y = Math.floor(y);
     if (x < 0 || y < 0 || x >= this.cols || y >= this.rows) return;
     const i = y * this.cols + x;
-    this.code[i] = G(ch); this.fg[i] = fg; this.bg[i] = this.avg[i];
+    this.code[i] = G(ch); this.fg[i] = fg; this.fg2[i] = 0; this.bg[i] = this.avg[i];
+  }
+  // print a string with characters `scale` cells wide and tall (VT100 double size, and up)
+  big(x, y, s, scale, fg) {
+    x = Math.round(x); y = Math.round(y);
+    const sc = Math.max(1, Math.min(4, scale | 0));
+    let i = 0;
+    for (const ch of s) {
+      const cp = ch.codePointAt(0);
+      if (ch !== ' ') for (let py = 0; py < sc; py++) for (let px = 0; px < sc; px++) {
+        if (sc === 1 || cp > 0xFFF) { if (px === 0 && py === 0) this.over(x + i * sc, y, ch, fg); continue; }
+        const X = x + i * sc + px, Y = y + py;
+        if (X < 0 || Y < 0 || X >= this.cols || Y >= this.rows) continue;
+        const o = Y * this.cols + X;
+        this.code[o] = code(K.BIG, cp | (px << 12) | (py << 14) | ((sc - 1) << 16)); this.fg[o] = fg; this.fg2[o] = 0;
+      }
+      i++;
+    }
   }
   text(x, y, s, fg, bg, opaque = false) {
     let i = 0;
@@ -155,9 +178,6 @@ export const QUANT = {
   hi16: (r, g, b) => rgb(Math.round(cl(r) * 31) * 255 / 31, Math.round(cl(g) * 63) * 255 / 63, Math.round(cl(b) * 31) * 255 / 31),
   true: (r, g, b) => rgb(cl(r) * 255 + 0.5, cl(g) * 255 + 0.5, cl(b) * 255 + 0.5),
 };
-// step size used for ordered dithering
-export const DSTEP = { ansi8: 0.5, ansi16: 0.33, vga256: 0.09, hi15: 1 / 31, hi16: 1 / 40, true: 0 };
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16 - 0.5);
 
 // ---------- software rasterizer ----------
 export class Raster {
@@ -166,9 +186,38 @@ export class Raster {
     if (w === this.w && h === this.h) return;
     this.w = w; this.h = h;
     this.r = new Float32Array(w * h); this.g = new Float32Array(w * h); this.b = new Float32Array(w * h);
+    this.m = new Uint8Array(w * h);   // what each pixel is made of (MAT), for choosing characters
   }
   // world rectangle covered: x0,y0 top-left; ux,uy world units per pixel
-  view(x0, y0, ux, uy) { this.x0 = x0; this.y0 = y0; this.ux = ux; this.uy = uy; this.M = [1, 0, 0, 1, 0, 0]; this.stack = []; this.aa = true; }
+  view(x0, y0, ux, uy) {
+    this.x0 = x0; this.y0 = y0; this.ux = ux; this.uy = uy; this.M = [1, 0, 0, 1, 0, 0]; this.stack = []; this.aa = true;
+    this.labels = []; this.marks = []; this.mat = 0; this.m.fill(0);
+  }
+  // A character placed on a feature (an eye, Rudolph's nose) after conversion, at local
+  // (lx, ly) under the current transform; only if the feature (size, local units) spans
+  // at least opts.min cells. opts.uni: the character to use in the Unicode eras;
+  // opts.bg: also color the cell's background; opts.expect: the color drawn there (the mark
+  // is dropped if something else ended up covering it).
+  mark(lx, ly, ch, col, opts = {}) {
+    const m = this.M;
+    const sc = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
+    if (opts.size && opts.size * sc < (opts.min || 1) * (this.cellW || 1)) return;
+    this.marks.push({ x: m[0] * lx + m[2] * ly + m[4], y: m[1] * lx + m[3] * ly + m[5], ch, uni: opts.uni, col, bg: opts.bg, expect: opts.expect });
+  }
+  // Words that should stay words: printed as real characters (scaled up like a
+  // VT100's double-size lines) after the picture has been turned into text.
+  // size is the letter height in world units, as for text(); returns the scale.
+  labelScale(size, n = 1, maxW = 0) {
+    let sc = Math.max(1, Math.min(4, Math.round(size / (this.cellH || 2) / 0.85)));
+    if (maxW) while (sc > 1 && n * sc * (this.cellW || 1) > maxW) sc--;
+    return sc;
+  }
+  label(str, x, y, size, col, opts = {}) {
+    str = str.replace(/[–—]/g, '-');
+    const sc = opts.scale || this.labelScale(size, [...str].length, opts.maxW);
+    this.labels.push({ str, x, y, sc, col, align: opts.align || 'left', alpha: opts.alpha === undefined ? 1 : opts.alpha });
+    return [...str].length * sc * (this.cellW || 1);
+  }
   push() { this.stack.push(this.M.slice()); }
   pop() { this.M = this.stack.pop(); }
   translate(x, y) { const m = this.M; m[4] += m[0] * x + m[2] * y; m[5] += m[1] * x + m[3] * y; }
@@ -179,7 +228,7 @@ export class Raster {
   }
   scale(sx, sy = sx) { const m = this.M; m[0] *= sx; m[1] *= sx; m[2] *= sy; m[3] *= sy; }
 
-  fill(r, g, b) { this.r.fill(r); this.g.fill(g); this.b.fill(b); }
+  fill(r, g, b) { this.r.fill(r); this.g.fill(g); this.b.fill(b); this.m.fill(this.mat); }
   // vertical gradient by world y: stops [[y, [r,g,b]], ...]
   vgrad(stops) {
     for (let py = 0; py < this.h; py++) {
@@ -195,7 +244,7 @@ export class Raster {
         }
       }
       const o = py * this.w;
-      this.r.fill(c[0], o, o + this.w); this.g.fill(c[1], o, o + this.w); this.b.fill(c[2], o, o + this.w);
+      this.r.fill(c[0], o, o + this.w); this.g.fill(c[1], o, o + this.w); this.b.fill(c[2], o, o + this.w); this.m.fill(this.mat, o, o + this.w);
     }
   }
 
@@ -219,7 +268,7 @@ export class Raster {
     const ex = m[4], ey = m[5];
     const pxl = Math.sqrt(this.ux * this.uy / Math.abs(det)); // pixel size in local units
     const aa = this.aa;
-    const cr = col[0], cg = col[1], cb = col[2];
+    const cr = col[0], cg = col[1], cb = col[2], mat = this.mat;
     for (let py = ay; py <= by; py++) {
       const wy = this.y0 + (py + 0.5) * this.uy - ey;
       let o = py * this.w + ax;
@@ -232,7 +281,7 @@ export class Raster {
         else { if (d > 0) continue; cov = 1; }
         const a = cov * alpha;
         if (add) { this.r[o] += cr * a; this.g[o] += cg * a; this.b[o] += cb * a; }
-        else { this.r[o] += (cr - this.r[o]) * a; this.g[o] += (cg - this.g[o]) * a; this.b[o] += (cb - this.b[o]) * a; }
+        else { this.r[o] += (cr - this.r[o]) * a; this.g[o] += (cg - this.g[o]) * a; this.b[o] += (cb - this.b[o]) * a; if (a >= 0.5) this.m[o] = mat; }
       }
     }
   }
@@ -245,7 +294,7 @@ export class Raster {
     const wcx = m[0] * cx + m[4], wcy = m[3] * cy + m[5], wr = r * m[0];
     const pcx = (wcx - this.x0) / this.ux;
     const ay = Math.max(0, Math.floor((wcy - wr - this.y0) / this.uy)), by = Math.min(this.h - 1, Math.ceil((wcy + wr - this.y0) / this.uy));
-    const aa = this.aa, cr = col[0], cg = col[1], cb = col[2], R = this.r, Gc = this.g, B = this.b, W = this.w;
+    const aa = this.aa, cr = col[0], cg = col[1], cb = col[2], R = this.r, Gc = this.g, B = this.b, W = this.w, Mt = this.m, mat = this.mat;
     for (let py = ay; py <= by; py++) {
       const dy = this.y0 + (py + 0.5) * this.uy - wcy;
       let hw2 = wr * wr - dy * dy;
@@ -264,7 +313,7 @@ export class Raster {
         let c = aa ? Math.min(px + 1, X1) - Math.max(px, X0) : ((px + 0.5 >= X0 && px + 0.5 < X1) ? 1 : 0);
         if (c <= 0) continue;
         const a = c * va * alpha;
-        R[o] += (cr - R[o]) * a; Gc[o] += (cg - Gc[o]) * a; B[o] += (cb - B[o]) * a;
+        R[o] += (cr - R[o]) * a; Gc[o] += (cg - Gc[o]) * a; B[o] += (cb - B[o]) * a; if (a >= 0.5) Mt[o] = mat;
       }
     }
   }
@@ -293,7 +342,7 @@ export class Raster {
       const ay = Math.max(0, Math.floor(Y0)), by = Math.min(this.h - 1, Math.ceil(Y1) - 1);
       if (ax > bx || ay > by) return;
       const aa = this.aa, cr = col[0], cg = col[1], cb = col[2];
-      const R = this.r, Gc = this.g, B = this.b, W = this.w;
+      const R = this.r, Gc = this.g, B = this.b, W = this.w, Mt = this.m, mat = this.mat;
       for (let py = ay; py <= by; py++) {
         let cy = Math.min(py + 1, Y1) - Math.max(py, Y0);
         if (!aa) cy = (py + 0.5 >= Y0 && py + 0.5 < Y1) ? 1 : 0;
@@ -304,7 +353,7 @@ export class Raster {
           if (!aa) cx = (px + 0.5 >= X0 && px + 0.5 < X1) ? 1 : 0;
           if (cx <= 0) continue;
           const a = cx * cy * alpha;
-          R[o] += (cr - R[o]) * a; Gc[o] += (cg - Gc[o]) * a; B[o] += (cb - B[o]) * a;
+          R[o] += (cr - R[o]) * a; Gc[o] += (cg - Gc[o]) * a; B[o] += (cb - B[o]) * a; if (a >= 0.5) Mt[o] = mat;
         }
       }
       return;
@@ -331,7 +380,7 @@ export class Raster {
     const W = this.w;
     if (ROW.length < W + 2) ROW = new Float32Array(W + 2);
     const aa = this.aa, subs = aa ? 4 : 1, ws = 1 / subs;
-    const cr = col[0], cg = col[1], cb = col[2], R = this.r, Gc = this.g, B = this.b;
+    const cr = col[0], cg = col[1], cb = col[2], R = this.r, Gc = this.g, B = this.b, Mt = this.m, mat = this.mat;
     const xs = [];
     for (let py = ay; py <= by; py++) {
       let lo = W, hi = -1;
@@ -364,7 +413,7 @@ export class Raster {
         if (c <= 0) continue;
         if (c > 1) c = 1;
         const a = c * alpha;
-        R[o] += (cr - R[o]) * a; Gc[o] += (cg - Gc[o]) * a; B[o] += (cb - B[o]) * a;
+        R[o] += (cr - R[o]) * a; Gc[o] += (cg - Gc[o]) * a; B[o] += (cb - B[o]) * a; if (a >= 0.5) Mt[o] = mat;
       }
     }
   }
@@ -399,7 +448,7 @@ export class Raster {
   }
   // fill below a height profile: top(wx) -> world y; anti-aliased top edge
   fillBelow(top, col, alpha = 1) {
-    const R = this.r, Gc = this.g, B = this.b, W = this.w;
+    const R = this.r, Gc = this.g, B = this.b, W = this.w, Mt = this.m, mat = this.mat;
     for (let px = 0; px < W; px++) {
       const wx = this.x0 + (px + 0.5) * this.ux;
       const ty = (top(wx) - this.y0) / this.uy;
@@ -408,7 +457,7 @@ export class Raster {
         let a = py + 1 - ty; a = a > 1 ? alpha : a * alpha;
         if (a <= 0) continue;
         const o = py * W + px;
-        R[o] += (col[0] - R[o]) * a; Gc[o] += (col[1] - Gc[o]) * a; B[o] += (col[2] - B[o]) * a;
+        R[o] += (col[0] - R[o]) * a; Gc[o] += (col[1] - Gc[o]) * a; B[o] += (col[2] - B[o]) * a; if (a >= 0.5) Mt[o] = mat;
       }
     }
   }
@@ -424,7 +473,7 @@ export class Raster {
         const px1 = Math.round((x + (i + 1) * pw - this.x0) / this.ux), py1 = Math.round((y + (j + 1) * ph - this.y0) / this.uy);
         for (let py = Math.max(0, py0); py < Math.min(this.h, py1); py++)
           for (let px = Math.max(0, px0); px < Math.min(this.w, px1); px++) {
-            const o = py * this.w + px; this.r[o] = c[0]; this.g[o] = c[1]; this.b[o] = c[2];
+            const o = py * this.w + px; this.r[o] = c[0]; this.g[o] = c[1]; this.b[o] = c[2]; this.m[o] = this.mat;
           }
       }
     }
@@ -480,124 +529,9 @@ const TEXTCACHE = new Map();
 let ROW = new Float32Array(0), POLY_P = new Float64Array(64);
 const TW = {};
 
-// best ░▒▓ / solid approximation of a flat color with an 8/16-color palette
-const SHADE_MEMO = new Map();
-function shadeFor(r, g, b, n16) {
-  const key = (n16 ? 1 : 0) | (Math.round(cl(r) * 63) << 1) | (Math.round(cl(g) * 63) << 7) | (Math.round(cl(b) * 63) << 13);
-  let m = SHADE_MEMO.get(key);
-  if (m) return m;
-  const P = n16 ? ANSI_RGB : C8;
-  let best = 1e9;
-  const d = (x, y, z) => (x - r) ** 2 * 0.35 + (y - g) ** 2 * 0.5 + (z - b) ** 2 * 0.25;
-  for (let i = 0; i < P.length; i++) {
-    const a = P[i];
-    const e0 = d(a[0], a[1], a[2]);
-    if (e0 < best) { best = e0; m = { c: 0, fg: 0, bg: i }; }
-    for (let j = 0; j < P.length; j++) {
-      if (j === i) continue;
-      const f = P[j];
-      for (let lv = 1; lv <= 3; lv++) {
-        const k = lv / 4;
-        const e = d(a[0] + (f[0] - a[0]) * k, a[1] + (f[1] - a[1]) * k, a[2] + (f[2] - a[2]) * k) + 0.006;
-        if (e < best) { best = e; m = { c: code(K.SHADE, lv), fg: j, bg: i }; }
-      }
-    }
-  }
-  m = { c: m.c, fg: hex(ANSI[m.fg]), bg: hex(ANSI[m.bg]) };
-  SHADE_MEMO.set(key, m);
-  return m;
-}
-
 // ---------- raster -> grid ----------
-// mode: 'half' (1x2), 'quad' (2x2), 'sext' (2x3), 'oct' (2x4)
+// pixels sampled per character cell: 'half' (1x2) and 'oct' (2x4) are used
 export const MODES = { half: [1, 2], quad: [2, 2], sext: [2, 3], oct: [2, 4] };
-const pr = new Float32Array(8), pg = new Float32Array(8), pb = new Float32Array(8);
-export function toGrid(R, grid, mode, quant, dither) {
-  const [sx, sy] = MODES[mode];
-  const q = QUANT[quant], step = dither ? DSTEP[quant] : 0;
-  const n = sx * sy, W = R.w;
-  const shade = quant === 'ansi8' || quant === 'ansi16';
-  for (let cy = 0; cy < grid.rows; cy++) {
-    for (let cx = 0; cx < grid.cols; cx++) {
-      // gather
-      let k = 0;
-      for (let j = 0; j < sy; j++) {
-        const py = cy * sy + j;
-        for (let i = 0; i < sx; i++, k++) {
-          const px = cx * sx + i, o = py * W + px;
-          let r = R.r[o], g = R.g[o], b = R.b[o];
-          if (step) {
-            const d = BAYER[(py & 3) * 4 + (px & 3)] * step;
-            const c = q(r + d, g + d, b + d);
-            r = R_(c) / 255; g = G_(c) / 255; b = B_(c) / 255;
-          }
-          pr[k] = r; pg[k] = g; pb[k] = b;
-        }
-      }
-      const ci = cy * grid.cols + cx;
-      let rmn = pr[0], rmx = pr[0], gmn = pg[0], gmx = pg[0], bmn = pb[0], bmx = pb[0];
-      for (let a = 1; a < n; a++) {
-        const r = pr[a], g = pg[a], b = pb[a];
-        if (r < rmn) rmn = r; else if (r > rmx) rmx = r;
-        if (g < gmn) gmn = g; else if (g > gmx) gmx = g;
-        if (b < bmn) bmn = b; else if (b > bmx) bmx = b;
-      }
-      if ((rmx - rmn) ** 2 + (gmx - gmn) ** 2 + (bmx - bmn) ** 2 < 0.0016) {
-        let mr = 0, mg = 0, mb = 0;
-        for (let a = 0; a < n; a++) { mr += pr[a]; mg += pg[a]; mb += pb[a]; }
-        mr /= n; mg /= n; mb /= n;
-        const avg = q(mr, mg, mb);
-        grid.avg[ci] = avg;
-        if (shade) { const m = shadeFor(mr, mg, mb, quant === 'ansi16'); grid.code[ci] = m.c; grid.fg[ci] = m.fg; grid.bg[ci] = m.bg; }
-        else { grid.code[ci] = 0; grid.bg[ci] = avg; }
-        continue;
-      }
-      // farthest pair
-      let ia = 0, ib = 0, best = -1;
-      for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
-        const dr = pr[a] - pr[b], dg = pg[a] - pg[b], db = pb[a] - pb[b];
-        const d = dr * dr + dg * dg + db * db;
-        if (d > best) { best = d; ia = a; ib = b; }
-      }
-      let mr = 0, mg = 0, mb = 0;
-      for (let a = 0; a < n; a++) { mr += pr[a]; mg += pg[a]; mb += pb[a]; }
-      mr /= n; mg /= n; mb /= n;
-      const avg = q(mr, mg, mb);
-      grid.avg[ci] = avg;
-      if (best < 0.0016) {
-        if (shade) { const m = shadeFor(mr, mg, mb, quant === 'ansi16'); grid.code[ci] = m.c; grid.fg[ci] = m.fg; grid.bg[ci] = m.bg; }
-        else { grid.code[ci] = 0; grid.bg[ci] = avg; }
-        continue;
-      }
-      // 2-means, one refinement
-      let ar = pr[ia], ag = pg[ia], ab = pb[ia], br = pr[ib], bg = pg[ib], bb = pb[ib];
-      let mask = 0;
-      for (let it = 0; it < 2; it++) {
-        mask = 0;
-        let sar = 0, sag = 0, sab = 0, na = 0, sbr = 0, sbg = 0, sbb = 0, nb = 0;
-        for (let a = 0; a < n; a++) {
-          const da = (pr[a] - ar) ** 2 + (pg[a] - ag) ** 2 + (pb[a] - ab) ** 2;
-          const db = (pr[a] - br) ** 2 + (pg[a] - bg) ** 2 + (pb[a] - bb) ** 2;
-          if (da < db) { mask |= 1 << a; sar += pr[a]; sag += pg[a]; sab += pb[a]; na++; }
-          else { sbr += pr[a]; sbg += pg[a]; sbb += pb[a]; nb++; }
-        }
-        if (na) { ar = sar / na; ag = sag / na; ab = sab / na; }
-        if (nb) { br = sbr / nb; bg = sbg / nb; bb = sbb / nb; }
-      }
-      const full = (1 << n) - 1;
-      if (mask === 0 || mask === full) { grid.code[ci] = 0; grid.bg[ci] = avg; continue; }
-      // make the foreground the brighter cluster (looks better under bloom)
-      let fgc = q(ar, ag, ab), bgc = q(br, bg, bb);
-      if (fgc === bgc) { grid.code[ci] = 0; grid.bg[ci] = avg; continue; }
-      let c;
-      if (mode === 'half') c = code(K.MASK, mask === 1 ? 0x0F : 0xF0);
-      else if (mode === 'quad') c = code(K.MASK, quadToMask(mask));
-      else if (mode === 'sext') c = code(K.SEXT, mask);
-      else c = code(K.MASK, mask);
-      grid.code[ci] = c; grid.fg[ci] = fgc; grid.bg[ci] = bgc;
-    }
-  }
-}
 
 // ---------- camera ----------
 // Point the raster at a world-space window centered on (cx, cy) with zoom z,
@@ -608,6 +542,339 @@ export function camera(R, L, mode, cx, cy, z = 1) {
   const W = L.viewW / z, H = L.viewH / z;
   const x0 = cx - W / 2, y0 = cy - H / 2;
   R.view(x0, y0, W / R.w, H / R.h);
+  R.cellW = W / L.cols; R.cellH = H / L.rows;
   return { x0, y0, W, H, cols: L.cols, rows: L.rows,
     cell: (wx, wy) => [Math.floor((wx - x0) / W * L.cols), Math.floor((wy - y0) / H * L.rows)] };
+}
+
+// ======================================================================
+// raster -> text characters
+// ======================================================================
+// Each cell is sampled as a 2x4 patch of pixels (1x2 for the 1991-95 ramp).
+// Smooth patches get a character from a density ramp (" .:-=+*#%@"), so areas
+// read as shading. Patches that contain a clear edge are matched against the
+// measured shapes of the era's outline characters (/ \ | _ - ' , ( ) < > ...),
+// so silhouettes come out drawn with lines, as an ASCII artist would.
+const MAT_RICH_SET = [];   // filled in below with the 2020s material characters (for the glyph count)
+export const GLYPHSETS = {
+  // 1991-95: brightness only
+  ramp: { ramp: ' .:-=+*#%@', edge: '' },
+  // 1996-2003: printable ASCII
+  ascii: { ramp: ` .'\`,:;-~=+*x#%@`, edge: ` .,'\`"^~-_=|/\\()[]<>{}!:;+*ivVLJTYoO0#%@` },
+  // 2004-15: + Latin-1 and common symbols
+  latin: { ramp: ' ·.\'`,:;-~=+±×*x#%&@', edge: ` .,'\`"^~-_=|/\\()[]<>{}!:;+*ivVLJTYoO0#%@·°¬¯´¸«»¦¨×÷±` },
+  // 2016-26: + general punctuation, math, Greek
+  uni: { ramp: ' ·.∙\'`,:∶;-~≈=≡+±×*※#%&@', edge: ` .,'\`"^~-_=|/\\()[]<>{}!:;+*ivVLJTYoO0#%@·°¬¯´¸«»¦¨×÷±‾∙∶⁄∧∨∩∪⊂⊃⊥⌐ΛΔΓΠΩ○◦∞≈≡` },
+  // 2020-26: + more in-between steps (˙ ∘ ∗), colors shade within each cell
+  uni2: { ramp: ' ·˙.∙\'`,:∶;∘-~≈=≡+±×∗*※#%&@', edge: ` .,'\`"^~-_=|/\\()[]<>{}!:;+*ivVLJTYoO0#%@·°¬¯´¸«»¦¨×÷±‾∙∶⁄∧∨∩∪⊂⊃⊥⌐ΛΔΓΠΩ○◦∞≈≡`, get extra() { return MAT_RICH_SET.join(''); } },
+};
+const charsOf = name => [...new Set([...GLYPHSETS[name].ramp, ...GLYPHSETS[name].edge])];
+const countOf = name => new Set([...charsOf(name), ...(GLYPHSETS[name].extra || '')]).size;
+export const glyphCount = name => countOf(name) - 1;   // not counting the space
+
+const GW = 12, GH = 24;      // glyph measuring size (px)
+const NS = 8;                // samples per cell (2 columns x 4 rows)
+const LAMBDA = 0.8;          // weight of overall density vs. shape
+const LETTER_PEN = 0.04;     // letters only where they fit clearly better
+function measure(chars) {
+  const cv = document.createElement('canvas');
+  cv.width = GW; cv.height = GH;
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  const fs = Math.min(GH * 0.8, GW / 0.6);
+  const out = [];
+  for (const ch of chars) {
+    cx.clearRect(0, 0, GW, GH);
+    cx.font = `${fs}px ${FONT}`;
+    cx.fillStyle = '#fff'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    // same placement as the renderer's glyph atlas (gl.js)
+    const sc = Math.min(1, (GW * 1.02) / Math.max(1, cx.measureText(ch).width));
+    cx.save(); cx.translate(GW / 2, GH / 2 + GH * 0.03); cx.scale(sc, sc < 0.75 ? sc : 1); cx.fillText(ch, 0, 0); cx.restore();
+    const d = cx.getImageData(0, 0, GW, GH).data;
+    const v = new Float32Array(NS);
+    const sw = GW / 2, sh = GH / 4;
+    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) v[Math.floor(y / sh) * 2 + Math.floor(x / sw)] += d[(y * GW + x) * 4 + 3] / 255;
+    for (let i = 0; i < NS; i++) v[i] /= sw * sh;
+    out.push({ ch, v, mean: v.reduce((a, b) => a + b, 0) / NS });
+  }
+  return out;
+}
+
+const SETS = {};
+function glyphSet(name) {
+  let S = SETS[name];
+  if (S) return S;
+  const def = GLYPHSETS[name];
+  const all = measure(charsOf(name));
+  const by = new Map(all.map(g => [g.ch, g]));
+  // density ramp for smooth areas, mapped to 64 levels; level 1 = densest ramp glyph
+  const rm = [...new Set(def.ramp)].map(c => by.get(c)).sort((a, b) => a.mean - b.mean);
+  const norm = rm[rm.length - 1].mean || 1;
+  const ramp = new Uint32Array(64);
+  for (let l = 0; l < 64; l++) {
+    let best = rm[0], bd = 9;
+    for (const g of rm) { const d = Math.abs(g.mean / norm - l / 63); if (d < bd) { bd = d; best = g; } }
+    ramp[l] = G(best.ch);
+  }
+  S = { ramp };
+  if (def.edge) {
+    // outline candidates: the edge characters plus the ramp (for dense patches)
+    const gs = charsOf(name).map(c => by.get(c)).filter(g => g.ch === ' ' || g.mean > 0.004);
+    const n = gs.length, D = new Float32Array(n * NS), SUM = new Float32Array(n);
+    gs.forEach((g, k) => { for (let i = 0; i < NS; i++) { const v = Math.min(1, g.v[i] / norm); D[k * NS + i] = v; SUM[k] += v; } });
+    S.n = n; S.D = D; S.SUM = SUM; S.codes = Uint32Array.from(gs.map(g => G(g.ch)));
+    S.pen = Float32Array.from(gs.map(g => (/[\p{L}\p{N}]/u.test(g.ch) ? LETTER_PEN : 0)));
+    S.lut = new Int16Array(65536).fill(-1);  // pattern (8 samples x 2 bits) -> glyph index
+    S.err = new Float32Array(65536);
+    S.idx = new Map(gs.map((g, k) => [G(g.ch), k]));
+  }
+  SETS[name] = S;
+  return S;
+}
+// best glyph for a quantized 8-sample pattern (memoized)
+const SOLVE_P = new Float32Array(NS);
+function solve(S, key) {
+  const p = SOLVE_P;
+  let sp = 0;
+  for (let i = 0; i < NS; i++) { p[i] = ((key >>> (i * 2)) & 3) / 3; sp += p[i]; }
+  const { D, SUM, n, pen } = S;
+  let best = 0, be = 1e9;
+  for (let k = 0; k < n; k++) {
+    let e = pen[k];
+    const o = k * NS;
+    for (let i = 0; i < NS; i++) { const d = p[i] - D[o + i]; e += d * d; }
+    const dm = sp - SUM[k];
+    e += LAMBDA * dm * dm / NS;
+    if (e < be) { be = e; best = k; }
+  }
+  S.lut[key] = best; S.err[key] = be;
+  return best;
+}
+// build the glyph tables ahead of time (they need a canvas and the font)
+export function warmGlyphs(...names) { for (const n of names) glyphSet(n); }
+
+// foreground-only palettes: nearest color that isn't black, after a saturation boost
+const nearestNB = (list, r, g, b) => {
+  let best = 1, bd = 1e9;
+  for (let i = 1; i < list.length; i++) { const p = list[i], d = (p[0] - r) ** 2 * 0.35 + (p[1] - g) ** 2 * 0.5 + (p[2] - b) ** 2 * 0.25; if (d < bd) { bd = d; best = i; } }
+  return best;
+};
+const sat = (r, g, b, k, f) => { const m = (r + g + b) / 3; return f(m + (r - m) * k, m + (g - m) * k, m + (b - m) * k); };
+const FGQ = {
+  ansi8: (r, g, b) => sat(r, g, b, 1.8, (r, g, b) => hex(ANSI[nearestNB(C8, r, g, b)])),
+  ansi16: (r, g, b) => sat(r, g, b, 1.6, (r, g, b) => hex(ANSI[nearestNB(ANSI_RGB, r, g, b)])),
+};
+
+// ---------- materials ----------
+// What a pixel is made of picks the characters used to shade it, the way an ASCII
+// artist draws snow with * and ', bricks with [__], pine needles with ^.
+export const MAT = { NONE: 0, SKY: 1, SNOW: 2, MOON: 3, BRICK: 4, WOOD: 5, PINE: 6, FUR: 7, BEARD: 8, FIRE: 9, SMOKE: 10, GLASS: 11, WALL: 12, SKIN: 13 };
+// ramp: light -> dense, per era tier [ascii, latin, uni, uni2]; gain scales brightness; jit mixes neighbors;
+// lo (2020s only): the material's own brightness range starts here, so subtle shading
+// (moon craters, snow in shadow) shows as different characters
+const MATS = [];
+MATS[MAT.SKY] = { ramp: [" .`'-~", " ·.`'-~", " ·.`'-~≈", " ·˙.`'-~≈"], gain: 1, jit: 0.4 };
+MATS[MAT.SNOW] = { ramp: [" .,':*", " ·.,':*", " ·.,':*", " ·˙.,'∙:∗*"], gain: 1, jit: 1.1, lo: 0.7 };
+MATS[MAT.MOON] = { ramp: [' .:coO@', ' .:coO@', ' ·:coO@', ' ·:∘coO0@'], gain: 1, jit: 0.5, lo: 0.8 };
+MATS[MAT.PINE] = { ramp: [' .,;^*A', ' .,;^*A', ' .,;^*A', ' ·.,;^∧*A'], gain: 1.5, jit: 0.9 };
+MATS[MAT.FUR] = { ramp: [' .,:;%&', ' .,:;%&', ' .,:;%&', ' ·.,:;≈%&'], gain: 1.15, jit: 0.7 };
+MATS[MAT.BEARD] = { ramp: [' .~c&@', ' .~c&@', ' .~c&@', ' ·.~≈c&@'], gain: 1, jit: 0.8, lo: 0.6 };
+MATS[MAT.FIRE] = { ramp: [" .'^*%&", " .'^*%&", " .'^*%&", " ·.'^∧*%&"], gain: 1, jit: 0.6 };
+MATS[MAT.SMOKE] = { ramp: [' .:~', ' .:~', ' ·:~', ' ·∙:~≈'], gain: 1.3, jit: 0.5 };
+MATS[MAT.GLASS] = { ramp: [' .:+#', ' .:+#', ' .:+#', ' ·.:+≠#'], gain: 1, jit: 0.2 };
+MATS[MAT.WALL] = { ramp: [' .:;+', ' .:;+', ' .:;+', ' ·.:;∶+'], gain: 1, jit: 0.3 };
+MATS[MAT.SKIN] = { ramp: [' .:-=+', ' .:-=+', ' ·:-=+', ' ·:-=≈+±'], gain: 1, jit: 0.3, lo: 0.55 };
+// patterned materials (anchored to the world, so they move with it)
+MATS[MAT.BRICK] = { pat: (x, y, l) => (l < 0.12 ? ' ' : '[__]'[(x + ((y & 1) << 1)) & 3]) };
+MATS[MAT.WOOD] = { pat: (x, y, l) => (l < 0.1 ? ' ' : l < 0.22 ? '.' : (y & 1) ? '-' : '=') };
+const MAT_CODES = {};   // tier -> mat -> Uint32Array of glyph codes
+MAT_RICH_SET.push(...MATS.filter(Boolean).map(m => (m.ramp ? m.ramp[3] : '')).join(''));
+function matCodes(tier, m) {
+  const t = MAT_CODES[tier] || (MAT_CODES[tier] = []);
+  if (!t[m]) t[m] = Uint32Array.from([...MATS[m].ramp[tier]].map(c => G(c)));
+  return t[m];
+}
+const TIER = { ascii: 0, latin: 1, uni: 2, uni2: 3 };
+
+// ---------- frame-to-frame steadiness ----------
+// A cell keeps last frame's character unless the new one is clearly better, so
+// edges don't flicker between near-identical choices as things move.
+const HY = { n: 0, set: '', code: new Uint32Array(0), lvl: new Int16Array(0) };
+const HYS_E = 0.05;     // edge glyphs: allowed extra error
+const HYS_L = 2.2;      // ramp: allowed drift in levels (of 64)
+
+const sr = new Float32Array(NS), sg = new Float32Array(NS), sb = new Float32Array(NS), sv = new Float32Array(NS), sm = new Uint8Array(NS);
+// brightness for choosing glyph density: between max channel and luminance
+const BRT = (r, g, b) => 0.5 * (r > g ? (r > b ? r : b) : (g > b ? g : b)) + 0.15 * r + 0.29 * g + 0.06 * b;
+// error of glyph k for a quantized pattern (same measure as solve)
+function glyphErr(S, k, key) {
+  let e = S.pen[k], sp = 0, sg_ = S.SUM[k];
+  const o = k * NS;
+  for (let i = 0; i < NS; i++) { const p = ((key >>> (i * 2)) & 3) / 3, d = p - S.D[o + i]; e += d * d; sp += p; }
+  return e + LAMBDA * (sp - sg_) * (sp - sg_) / NS;
+}
+// e: an era ({ mode, quant, glyphs, bgk, gam })
+export function toText(R, grid, e) {
+  const [sx, sy] = MODES[e.mode];
+  const n = sx * sy, W = R.w, Rr = R.r, Rg = R.g, Rb = R.b, Rm = R.m;
+  const S = glyphSet(e.glyphs);
+  const q = FGQ[e.quant] || QUANT[e.quant];
+  const qb = QUANT[e.quant];
+  const bgk = e.bgk || 0, edgeT = e.edgeT || 0.2, GAM = e.gam || 0.62;
+  const ramp = S.ramp, lut = S.lut, codes = S.codes;
+  const shapes = !!lut && n === NS;
+  const tier = TIER[e.glyphs], mats = tier !== undefined;
+  const cols = grid.cols, rows = grid.rows, N = cols * rows;
+  const gc = grid.code, gf = grid.fg, gb = grid.bg, ga = grid.avg, gf2 = grid.fg2, gb2 = grid.bg2;
+  const grad = !!e.grad && n === NS;   // 2020s: colors shade from the top to the bottom of each cell
+  gf2.fill(0); gb2.fill(0);
+  if (HY.n !== N || HY.set !== e.glyphs) {
+    HY.n = N; HY.set = e.glyphs; HY.code = new Uint32Array(N); HY.lvl = new Int16Array(N).fill(-1);
+  }
+  const hc = HY.code, hl = HY.lvl;
+  // world-anchored cell coordinates, for patterns and mixing
+  const ox = Math.round(R.x0 / (R.cellW || 1)), oy = Math.round(R.y0 / (R.cellH || 2));
+  // brighten a color so a thin glyph still reads (glyphs cover only part of the cell)
+  const lift = (r, g, b) => {
+    const m = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    const k = Math.min(2.4, Math.pow(1 / Math.max(m, 0.03), 0.65), 1 / Math.max(m, 1e-3));
+    return q(r * k, g * k, b * k);
+  };
+  for (let cy = 0; cy < rows; cy++) {
+    for (let cx = 0; cx < cols; cx++) {
+      let k = 0, mr = 0, mg = 0, mb = 0, vmin = 9, vmax = -1, imin = 0, imax = 0;
+      for (let j = 0; j < sy; j++) {
+        let o = (cy * sy + j) * W + cx * sx;
+        for (let i = 0; i < sx; i++, k++, o++) {
+          const r = Rr[o], g = Rg[o], b = Rb[o];
+          sr[k] = r; sg[k] = g; sb[k] = b; sm[k] = Rm[o];
+          const v = 0.5 * (r > g ? (r > b ? r : b) : (g > b ? g : b)) + 0.15 * r + 0.29 * g + 0.06 * b;
+          sv[k] = v;
+          if (v < vmin) { vmin = v; imin = k; }
+          if (v > vmax) { vmax = v; imax = k; }
+          mr += r; mg += g; mb += b;
+        }
+      }
+      mr /= n; mg /= n; mb /= n;
+      const ci = cy * cols + cx;
+      if (shapes && vmax - vmin > edgeT) {
+        // split the patch into a light and a dark color (2-means)
+        let ar = sr[imax], ag = sg[imax], ab = sb[imax], br = sr[imin], bgg = sg[imin], bb = sb[imin];
+        for (let it = 0; it < 2; it++) {
+          let sar = 0, sag = 0, sab = 0, na = 0, sbr = 0, sbg = 0, sbb = 0, nb = 0;
+          for (let a = 0; a < NS; a++) {
+            const da = (sr[a] - ar) ** 2 + (sg[a] - ag) ** 2 + (sb[a] - ab) ** 2;
+            const db = (sr[a] - br) ** 2 + (sg[a] - bgg) ** 2 + (sb[a] - bb) ** 2;
+            if (da < db) { sar += sr[a]; sag += sg[a]; sab += sb[a]; na++; } else { sbr += sr[a]; sbg += sg[a]; sbb += sb[a]; nb++; }
+          }
+          if (na) { ar = sar / na; ag = sag / na; ab = sab / na; }
+          if (nb) { br = sbr / nb; bgg = sbg / nb; bb = sbb / nb; }
+        }
+        const va = BRT(ar, ag, ab), vb = BRT(br, bgg, bb);
+        if (va - vb > edgeT * 0.8) {
+          // where each sample sits between the two colors, scaled to the light color's density
+          const dr = ar - br, dg = ag - bgg, db = ab - bb, dd = dr * dr + dg * dg + db * db;
+          const la = Math.pow(va, GAM);
+          let key = 0;
+          for (let a = 0; a < NS; a++) {
+            let t = ((sr[a] - br) * dr + (sg[a] - bgg) * dg + (sb[a] - bb) * db) / dd;
+            t = t < 0 ? 0 : t > 1 ? 1 : t;
+            const p = la * t;
+            key |= (p >= 1 ? 3 : (p * 3 + 0.35) | 0) << (a * 2);
+          }
+          let gi = lut[key]; if (gi < 0) gi = solve(S, key);
+          let c = codes[gi];
+          if (hl[ci] === -2 && hc[ci] !== c) {
+            const pk = S.idx.get(hc[ci]);
+            if (pk !== undefined && glyphErr(S, pk, key) <= S.err[key] + HYS_E) c = hc[ci];
+          }
+          gc[ci] = c; hc[ci] = c; hl[ci] = -2;
+          gf[ci] = lift(ar, ag, ab);
+          const bgc = bgk ? qb(br * bgk, bgg * bgk, bb * bgk) : BLACK;
+          gb[ci] = bgc; ga[ci] = bgc;
+          continue;
+        }
+      }
+      // smooth: shade with the material's characters (or the era's density ramp)
+      const lv = Math.pow(BRT(mr, mg, mb), GAM);
+      let mat = 0;
+      if (mats) {
+        // the material most of the cell is made of
+        let best = 0;
+        for (let a = 0; a < n; a++) {
+          const m = sm[a]; if (!m || m === mat) continue;
+          let c = 0; for (let b = 0; b < n; b++) if (sm[b] === m) c++;
+          if (c > best) { best = c; mat = m; }
+        }
+        if (best * 2 < n || !MATS[mat]) mat = 0;
+      }
+      if (mat) {
+        const M = MATS[mat], wx = cx + ox, wy = cy + oy;
+        if (M.pat) {
+          gc[ci] = G(M.pat(wx, wy, lv)); hl[ci] = -1;
+        } else {
+          const rc = matCodes(tier, mat), last = rc.length - 1;
+          let h = Math.imul(wx, 73856093) ^ Math.imul(wy, 19349663); h = Math.imul(h ^ (h >>> 13), 1274126177);
+          let lm = Math.min(1, lv * M.gain);
+          if (tier === 3 && M.lo) lm = Math.max((lm - M.lo) / (1 - M.lo), lm * 0.4);
+          let pos = lm * last + (((h >>> 8) & 1023) / 1023 - 0.5) * M.jit;
+          let idx = Math.round(pos);
+          const prev = hl[ci] - 1000 - mat * 64;     // previous index if same material
+          if (prev >= 0 && prev < 64 && Math.abs(pos - prev) < 0.8) idx = prev;
+          idx = idx < 0 ? 0 : idx > last ? last : idx;
+          gc[ci] = rc[idx]; hl[ci] = 1000 + mat * 64 + idx;
+        }
+      } else {
+        const pos = lv * 63;
+        let li = lv >= 1 ? 63 : (pos + 0.5) | 0;
+        if (hl[ci] >= 0 && hl[ci] < 64 && Math.abs(pos - hl[ci]) < HYS_L) li = hl[ci];
+        gc[ci] = ramp[li]; hl[ci] = li;
+      }
+      if (grad) {
+        // the top and bottom halves of the patch, so the cell shades between them
+        let tr = 0, tg = 0, tb = 0;
+        for (let a = 0; a < 4; a++) { tr += sr[a]; tg += sg[a]; tb += sb[a]; }
+        tr *= 0.25; tg *= 0.25; tb *= 0.25;
+        const ur = 2 * mr - tr, ug = 2 * mg - tg, ub = 2 * mb - tb;   // bottom half
+        gf[ci] = lift(tr, tg, tb); gf2[ci] = lift(ur, ug, ub);
+        const bgc = qb(tr * bgk, tg * bgk, tb * bgk);
+        gb[ci] = bgc; ga[ci] = bgc; gb2[ci] = qb(ur * bgk, ug * bgk, ub * bgk);
+        continue;
+      }
+      gf[ci] = lift(mr, mg, mb);
+      const bgc = bgk ? qb(mr * bgk, mg * bgk, mb * bgk) : BLACK;
+      gb[ci] = bgc; ga[ci] = bgc;
+    }
+  }
+  // features
+  for (const F of R.marks || []) {
+    const fx = Math.floor((F.x - R.x0) / (R.cellW || 1)), fy = Math.floor((F.y - R.y0) / (R.cellH || 2));
+    if (fx < 0 || fy < 0 || fx >= cols || fy >= rows) continue;
+    if (F.expect) {
+      // still visible? some pixel near the feature must still have its color
+      const px = Math.floor((F.x - R.x0) / R.ux), py = Math.floor((F.y - R.y0) / R.uy), X = F.expect;
+      let ok = false;
+      for (let yy = py - 2; yy <= py + 2 && !ok; yy++) for (let xx = px - 2; xx <= px + 2; xx++) {
+        if (xx < 0 || yy < 0 || xx >= W || yy >= R.h) continue;
+        const o = yy * W + xx;
+        if ((Rr[o] - X[0]) ** 2 + (Rg[o] - X[1]) ** 2 + (Rb[o] - X[2]) ** 2 < 0.1) { ok = true; break; }
+      }
+      if (!ok) continue;
+    }
+    const i = fy * cols + fx;
+    gc[i] = G(tier >= 2 && F.uni ? F.uni : F.ch);
+    gf[i] = qb(F.col[0], F.col[1], F.col[2]); gf2[i] = 0;
+    // a dimmed patch of the surrounding color, so the dark feature reads as a feature
+    if (F.bg) { const k = Math.max(bgk, 0.3) * 1.6, b = qb(F.bg[0] * k, F.bg[1] * k, F.bg[2] * k); gb[i] = b; ga[i] = b; gb2[i] = 0; }
+    hl[i] = -1;
+  }
+  // words
+  for (const L of R.labels || []) {
+    if (L.alpha < 0.05) continue;
+    const n = [...L.str].length, w = n * L.sc;
+    let c0 = (L.x - R.x0) / (R.cellW || 1);
+    if (L.align === 'center') c0 -= w / 2; else if (L.align === 'right') c0 -= w;
+    const r0 = (L.y - R.y0) / (R.cellH || 2) - L.sc / 2;
+    const a = Math.min(1, L.alpha);
+    grid.big(Math.round(c0), Math.round(r0), L.str, L.sc, q(L.col[0] * a, L.col[1] * a, L.col[2] * a));
+  }
 }

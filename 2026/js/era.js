@@ -1,10 +1,12 @@
 // What a year looks like: grid density, characters, colors, frame rate, display.
 
+import { glyphCount } from './grid.js';
+
 const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
 
 export function era(year) {
   const y = Math.max(1989, Math.min(2026, Math.floor(year)));
-  const e = { year: y, kind: 'raster', mode: 'half', quant: 'true', dither: false, cpu: 1, fps: 60, aa: true };
+  const e = { year: y, kind: 'raster', mode: 'half', quant: 'true', dens: 1, fps: 60, aa: true };
   let fx;
   if (y === 1989) {
     Object.assign(e, { kind: 'ascii', quant: 'mono', fps: 8 });
@@ -15,29 +17,33 @@ export function era(year) {
     fx = { curv: 0.06, scan: 0.5, mask: 0.3, bloom: 0.7, decay: 0.55, vig: 0.7 };
     e.hud = ['2-bit CGA, 4 colors', '7-bit ASCII', '10 fps'];
   } else if (y <= 1995) {
+    // ANSI text art: brightness picks a character from a 10-step ramp, foreground color on black
     const q = y <= 1992 ? 'ansi8' : 'ansi16';
-    Object.assign(e, { kind: 'ansi', mode: 'half', quant: q, dither: false, fps: y <= 1992 ? 12 : 15, aa: false });
+    Object.assign(e, { kind: 'ansi', mode: 'half', quant: q, glyphs: 'ramp', gam: 0.6, fps: y <= 1992 ? 12 : 15, aa: false });
     fx = { curv: 0.05, scan: 0.45, mask: 0.3, bloom: 0.55, decay: 0.35, vig: 0.65 };
-    e.hud = [y <= 1992 ? '3-bit ANSI, 8 colors' : '4-bit ANSI, 16 colors', 'code page 437 ▀▄░▒▓', `${e.fps} fps`];
-  } else if (y <= 2001) {
-    const q = y <= 1999 ? 'vga256' : 'hi15';
-    Object.assign(e, { mode: 'half', quant: q, dither: true, cpu: lerp(1.3, 1.75, (y - 1996) / 5), fps: [18, 20, 20, 24, 24, 25][y - 1996], aa: y >= 1998 });
-    fx = { curv: lerp(0.045, 0.03, (y - 1996) / 5), scan: lerp(0.4, 0.25, (y - 1996) / 5), mask: 0.25, bloom: 0.45, decay: 0.2, vig: 0.55 };
-    e.hud = [y <= 1999 ? '8-bit, 256 colors' : '15-bit, 32,768 colors', 'Unicode ▀▄ half blocks', `${e.fps} fps`];
-  } else if (y <= 2019) {
-    const q = y <= 2003 ? 'hi16' : 'true';
-    Object.assign(e, { mode: 'quad', quant: q, dither: y <= 2003, cpu: lerp(1.75, 2.8, (y - 2002) / 17), fps: Math.round(lerp(25, 60, (y - 2002) / 14)), aa: true });
-    const crt = y <= 2003;
-    fx = { curv: crt ? 0.02 : 0, scan: crt ? 0.15 : 0, mask: crt ? 0.12 : 0, bloom: lerp(0.3, 0.65, (y - 2002) / 17), decay: crt ? 0.1 : 0, vig: lerp(0.45, 0.3, (y - 2002) / 17) };
-    e.hud = [y <= 2003 ? '16-bit, 65,536 colors' : '24-bit, 16.7 million colors', 'Unicode ▖▗▘▝ quadrants', `${e.fps} fps`];
-  } else if (y <= 2023) {
-    Object.assign(e, { mode: 'sext', cpu: lerp(2.8, 3.0, (y - 2020) / 3), fps: 60 });
-    fx = { curv: 0, scan: 0, mask: 0, bloom: 0.75, decay: 0, vig: 0.3 };
-    e.hud = ['24-bit color', 'Unicode 13 sextants', '60 fps'];
+    e.hud = [y <= 1992 ? '3-bit ANSI, 8 colors' : '4-bit ANSI, 16 colors', 'ASCII ramp .:-=+*#%@', `${e.fps} fps`];
+  } else if (y <= 2003) {
+    // all 95 printable ASCII characters, chosen by shape; still foreground-only, still a CRT
+    const q = y <= 1999 ? 'vga256' : y <= 2001 ? 'hi15' : 'hi16';
+    const u = (y - 1996) / 7;
+    Object.assign(e, { mode: 'oct', quant: q, glyphs: 'ascii', gam: 0.5, dens: lerp(0.1, 0.35, u), fps: [18, 20, 20, 24, 24, 25, 30, 30][y - 1996], aa: y >= 1998 });
+    const crt = y <= 2001 ? 1 : 0.5;
+    fx = { curv: lerp(0.045, 0.03, u) * crt, scan: lerp(0.4, 0.25, u) * crt, mask: 0.25 * crt, bloom: 0.45, decay: 0.2 * crt, vig: 0.55 };
+    e.hud = [{ vga256: '8-bit, 256 colors', hi15: '15-bit, 32,768 colors', hi16: '16-bit, 65,536 colors' }[q],
+      `ASCII, ${glyphCount('ascii')} glyphs`, `${e.fps} fps`];
+  } else if (y <= 2015) {
+    // + Latin-1 and symbols, 24-bit foreground and background color, LCD
+    const u = (y - 2004) / 11;
+    Object.assign(e, { mode: 'oct', quant: 'true', glyphs: 'latin', bgk: lerp(0.16, 0.26, u), dens: lerp(0.42, 0.72, u), fps: Math.round(lerp(30, 60, (y - 2004) / 8)), aa: true });
+    fx = { curv: 0, scan: 0, mask: 0, bloom: lerp(0.35, 0.6, u), decay: 0, vig: lerp(0.45, 0.32, u) };
+    e.hud = ['24-bit color, fg + bg', `Latin-1, ${glyphCount('latin')} glyphs`, `${e.fps} fps`];
   } else {
-    Object.assign(e, { mode: 'oct', cpu: lerp(3.0, 3.2, (y - 2024) / 2), fps: 60 });
-    fx = { curv: 0, scan: 0, mask: 0, bloom: 0.85, decay: 0, vig: 0.3 };
-    e.hud = ['24-bit color', 'Unicode 16 octants', '60 fps'];
+    // Unicode text: Greek, math, punctuation; dense grid, truecolor cells, bloom.
+    // From 2020 each cell's colors also shade from top to bottom, with finer steps.
+    const u = (y - 2016) / 10, rich = y >= 2020;
+    Object.assign(e, { mode: 'oct', quant: 'true', glyphs: rich ? 'uni2' : 'uni', grad: rich, bgk: lerp(0.28, 0.36, u), dens: lerp(0.78, 1, u), fps: 60 });
+    fx = { curv: 0, scan: 0, mask: 0, bloom: lerp(0.65, 0.85, u), decay: 0, vig: 0.3 };
+    e.hud = [rich ? '24-bit color, shaded cells' : '24-bit color, fg + bg', `Unicode, ${glyphCount(e.glyphs)} glyphs`, '60 fps'];
   }
   e.fx = fx;
   // feature switches, by year
@@ -72,9 +78,11 @@ export function era(year) {
 export function gridFor(e, vw, vh) {
   const portrait = vh > vw * 1.05;
   const baseW = portrait ? 64 : 80;
-  const minCss = 3;
-  let cols = Math.round(baseW * e.cpu);
-  cols = Math.min(cols, Math.floor(vw / minCss), 240);
+  // As many columns as the era can afford (e.dens 0..1), but the characters
+  // must stay big enough to read as text on this screen.
+  const minCss = vw < 700 ? 4.5 : 6;
+  const cap = Math.max(baseW, Math.min(240, Math.floor(vw / minCss)));
+  let cols = Math.round(baseW + (cap - baseW) * e.dens);
   if (e.kind !== 'raster') cols = e.kind === 'ansi' ? 80 : baseW;
   const cellW = vw / cols;
   let rows = Math.floor(vh / (cellW * 2));

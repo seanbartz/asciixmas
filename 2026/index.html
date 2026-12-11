@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<title>asciixmas 1989–2026</title>
-<meta name="description" content="Larry Bartz's 1989 ASCII Christmas card, continued: Rudolph joins Santa's sleigh and flies through 37 years of character-cell graphics.">
+<title>asciixmas 1989–2026 · text edition</title>
+<meta name="description" content="Larry Bartz's 1989 ASCII Christmas card, continued: Rudolph joins Santa's sleigh and flies through 37 years of character-cell graphics, drawn entirely in text characters.">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   body { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
@@ -17,7 +17,8 @@
     transition: opacity .6s; opacity: 0;
   }
   #hud .year { font-size: 30px; letter-spacing: 1px; display: block; }
-  #hud .spec { opacity: .85; white-space: nowrap; }
+  #hud .spec { opacity: .85; display: block; max-width: calc(100vw - 28px); }
+  @media (max-width: 520px) { #hud { font-size: 11px; } #hud .year { font-size: 24px; } }
   #ui {
     position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom));
     display: flex; gap: 8px; transition: opacity .5s; opacity: 0;
