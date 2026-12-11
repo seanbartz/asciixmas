@@ -35,6 +35,16 @@ This version runs in a web browser. `index.html` is a single file with no depend
 Press **R** or click **Replay** to run it again. After the reindeer land, the tree keeps
 twinkling.
 
+## 1989–2026
+
+Two sequels continue the card: Rudolph joins Santa's team and they fly through 37 years of
+character-cell graphics.
+
+- [`2026/`](2026/) — the scenes evolve into Unicode block graphics (half blocks, quadrants,
+  sextants, octants).
+- [`2026-text/`](2026-text/) — the text edition: every scene from 1991 on is drawn with
+  ordinary text characters, like classic ASCII art.
+
 ## Publishing on GitHub Pages
 
 1. Create a GitHub repository (e.g. `asciixmas`) and push this folder to it.
