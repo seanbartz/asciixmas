@@ -326,7 +326,7 @@ export function drawSanta(R, x, y, s = 1, pose = {}) {
   const sm = pose.smile === undefined ? 0.6 : pose.smile;
   const FUR = A > 0.6 ? MAT.BEARD : 0;
   // features as characters (text art), when the face is big enough and actually visible
-  const feat = (lx, ly, ch, col, expect, uni) => { if (A > 0.6) R.mark(lx, ly, ch, col, { size: 4.7, min: 7, uni, bg: P.skin, expect }); };
+  const feat = (lx, ly, ch, col, expect, uni, need = [MAT.SKIN]) => { if (A > 0.6) R.mark(lx, ly, ch, col, { size: 4.7, min: 7, uni, bg: P.skin, expect, need }); };
   if (!side) {
     R.mat = FUR;
     ell(R, 0, -17.7 + hy, 3.05, 2.5, P.fur, A);                     // hair
@@ -366,7 +366,7 @@ export function drawSanta(R, x, y, s = 1, pose = {}) {
       R.capsule(0, my + 0.1 + sm * 0.3, 0.6, my + 0.1, 0.3, P.mouth, A);
     }
     anchors.mouth = WL(0, my + 0.3);
-    if (mouthOpen > 0.3) feat(0, my + 0.15 + mouthOpen * 0.35, 'O', P.mouth, P.mouth);
+    if (mouthOpen > 0.3) feat(0, my + 0.15 + mouthOpen * 0.35, 'O', P.mouth, P.mouth, undefined, [MAT.SKIN, MAT.BEARD]);
     // nose
     R.circle(0, -17.3 + hy, 0.66, P.nose, A);
     R.circle(-0.2, -17.52 + hy, 0.2, P.white, 0.55 * A);
@@ -419,7 +419,7 @@ export function drawSanta(R, x, y, s = 1, pose = {}) {
       R.capsule(1.8, my + 0.1 + sm * 0.25, 2.6, my + 0.1, 0.3, P.mouth, A);
     }
     anchors.mouth = WL(2.4, my + 0.3);
-    if (mouthOpen > 0.3) feat(2.35, my + 0.15 + mouthOpen * 0.35, 'O', P.mouth, P.mouth);
+    if (mouthOpen > 0.3) feat(2.35, my + 0.15 + mouthOpen * 0.35, 'O', P.mouth, P.mouth, undefined, [MAT.SKIN, MAT.BEARD]);
     R.circle(3.05, -17.4 + hy, 0.7, P.nose, A);
     R.circle(2.85, -17.62 + hy, 0.2, P.white, 0.55 * A);
     anchors.nose = WL(3.05, -17.4 + hy);

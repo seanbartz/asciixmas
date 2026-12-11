@@ -197,12 +197,13 @@ export class Raster {
   // (lx, ly) under the current transform; only if the feature (size, local units) spans
   // at least opts.min cells. opts.uni: the character to use in the Unicode eras;
   // opts.bg: also color the cell's background; opts.expect: the color drawn there (the mark
-  // is dropped if something else ended up covering it).
+  // is dropped if something else ended up covering it); opts.need: materials (MAT ids) that
+  // must still show around it, e.g. the face's skin, or the mark is dropped as hidden.
   mark(lx, ly, ch, col, opts = {}) {
     const m = this.M;
     const sc = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
     if (opts.size && opts.size * sc < (opts.min || 1) * (this.cellW || 1)) return;
-    this.marks.push({ x: m[0] * lx + m[2] * ly + m[4], y: m[1] * lx + m[3] * ly + m[5], ch, uni: opts.uni, col, bg: opts.bg, expect: opts.expect });
+    this.marks.push({ x: m[0] * lx + m[2] * ly + m[4], y: m[1] * lx + m[3] * ly + m[5], ch, uni: opts.uni, col, bg: opts.bg, expect: opts.expect, need: opts.need });
   }
   // Words that should stay words: printed as real characters (scaled up like a
   // VT100's double-size lines) after the picture has been turned into text.
@@ -859,6 +860,16 @@ export function toText(R, grid, e) {
         if ((Rr[o] - X[0]) ** 2 + (Rg[o] - X[1]) ** 2 + (Rb[o] - X[2]) ** 2 < 0.1) { ok = true; break; }
       }
       if (!ok) continue;
+    }
+    if (F.need) {
+      // the face (or body) itself must still be visible around the feature, not covered
+      const px = Math.floor((F.x - R.x0) / R.ux), py = Math.floor((F.y - R.y0) / R.uy);
+      let c = 0;
+      for (let yy = py - 2; yy <= py + 2; yy++) for (let xx = px - 2; xx <= px + 2; xx++) {
+        if (xx < 0 || yy < 0 || xx >= W || yy >= R.h) continue;
+        if (F.need.includes(Rm[yy * W + xx])) c++;
+      }
+      if (c < 4) continue;
     }
     const i = fy * cols + fx;
     gc[i] = G(tier >= 2 && F.uni ? F.uni : F.ch);
