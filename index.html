@@ -98,6 +98,7 @@
 <div id="endbar">
   <button id="codeBtn">&#128196; View the original Unix code</button>
   <button id="lyricsBtn">&#9835; View just the song lyrics</button>
+  <button id="shareBtn">&#127873; Share this card</button>
 </div>
 <div id="credit">asciixmas &middot; Larry Bartz &middot; Indianapolis, December 1989</div>
 
@@ -142,6 +143,24 @@ May your screen be merry and bright!
 And may all your Christmases be amber or green,
 (for reduced eyestrain and improved visibility)!</pre>
   <form method="dialog" style="text-align:right"><button>Close</button></form>
+</dialog>
+
+<dialog id="share">
+  <h2 style="margin-top:0">Share this card</h2>
+  <p>Send a friend a link to asciixmas. Optionally put your own name on it; it replaces the
+  <code>FROMWHO</code> line at the bottom of the card.</p>
+  <label style="display:block">FROMWHO:
+    <input id="fromInput" type="text" maxlength="66" placeholder="leave blank for the default"
+      style="width:100%;box-sizing:border-box;margin-top:.3em;font:inherit;color:#ddd;background:#111;border:1px solid #444;border-radius:6px;padding:4px 8px">
+  </label>
+  <p style="margin-bottom:.3em">Link:</p>
+  <input id="shareUrl" type="text" readonly aria-label="Shareable link"
+    style="width:100%;box-sizing:border-box;font:12px ui-monospace,Menlo,Consolas,monospace;color:#9c9;background:#111;border:1px solid #444;border-radius:6px;padding:4px 8px">
+  <div class="row" style="margin-top:1em">
+    <span id="copyMsg" style="color:#9c9" aria-live="polite"></span>
+    <span><button id="copyBtn" type="button">Copy link</button>
+    <button type="button" onclick="this.closest('dialog').close()">Close</button></span>
+  </div>
 </dialog>
 
 <dialog id="code" class="wide">
@@ -1916,6 +1935,28 @@ document.getElementById('codeText').textContent = csrc;
 document.getElementById('codeDl').href = URL.createObjectURL(new Blob([csrc], { type: 'text/plain' }));
 document.getElementById('codeBtn').addEventListener('click', () => document.getElementById('code').showModal());
 document.getElementById('lyricsBtn').addEventListener('click', () => document.getElementById('lyrics').showModal());
+const fromInput = document.getElementById('fromInput'), shareUrl = document.getElementById('shareUrl');
+const copyMsg = document.getElementById('copyMsg');
+function updateShare() {
+  const u = new URL(location.href);
+  u.search = ''; u.hash = '';
+  const name = fromInput.value.trim();
+  if (name) u.searchParams.set('from', name);
+  shareUrl.value = u.href;
+  copyMsg.textContent = '';
+}
+document.getElementById('shareBtn').addEventListener('click', () => {
+  fromInput.value = params.get('from') || '';
+  updateShare();
+  document.getElementById('share').showModal();
+  fromInput.focus();
+});
+fromInput.addEventListener('input', updateShare);
+shareUrl.addEventListener('focus', () => shareUrl.select());
+document.getElementById('copyBtn').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(shareUrl.value); copyMsg.textContent = 'Copied!'; }
+  catch { shareUrl.select(); copyMsg.textContent = 'Press Ctrl/Cmd+C to copy'; }
+});
 const anyDialogOpen = () => document.querySelector('dialog[open]') !== null;
 addEventListener('keydown', e => {
   if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey && !anyDialogOpen()) start();

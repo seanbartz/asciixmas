@@ -33,7 +33,7 @@ This version runs in a web browser. `index.html` is a single file with no depend
 | `?from=Your%20Name` | replaces the FROMWHO line ("Feel free to modify the defined string FROMWHO to reflect you, your organization, your site, whatever.") |
 
 Press **R** or click **Replay** to run it again. After the reindeer land, buttons offer the
-original Unix source ([`asciixmas.c`](asciixmas.c)) and just the song lyrics from its comments, and the tree keeps
+original Unix source ([`asciixmas.c`](asciixmas.c)) just the song lyrics from its comments, and a share dialog (with an optional FROMWHO) are offered, and the tree keeps
 twinkling.
 
 ## 1989–2026
