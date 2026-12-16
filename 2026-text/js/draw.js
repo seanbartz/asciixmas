@@ -243,14 +243,23 @@ function houseDepth(R, h, X, gy, wallTop, ridgeY, wall, roof, snow, D, f, e, t) 
   R.mat = MAT.WOOD;
   R.poly([[Xr, gy], [Xr, wallTop], P(Xr, wallTop, sb), P(Xr, gy, sb)], mul(wall, 0.7));
   R.mat = 0;
+  // Windows are spaced and sized evenly in real depth z (s = 1 / (1 + z)), so the
+  // ones further back come out narrower as well as shorter.
   const floors = h.wallH > 14 ? [0.13, 0.52] : [0.28], wh = Math.min(4.2, h.wallH * 0.34);
+  const zb = 1 / sb - 1, wz = 0.09, S = z => 1 / (1 + z);
   for (let j = 0; j < 3 * floors.length; j++) {
-    const i = j % 3, y0 = wallTop + h.wallH * floors[(j / 3) | 0], y1 = y0 + wh;
-    const s0 = lerp(1, sb, (i + 0.3) / 3), s1 = lerp(1, sb, (i + 0.65) / 3);
+    const i = j % 3, y0 = wallTop + h.wallH * floors[(j / 3) | 0], y1 = y0 + wh, ym = (y0 + y1) / 2;
+    const zc = zb * (i + 0.5) / 3.2, s0 = S(zc - wz / 2), s1 = S(zc + wz / 2), sm = S(zc);
     const lit = h2(h.seed + 5, j) < 0.75;
     R.mat = lit ? MAT.GLASS : 0;
     R.poly([P(Xr, y0, s0), P(Xr, y0, s1), P(Xr, y1, s1), P(Xr, y1, s0)], lit ? [1, 0.78, 0.38] : [0.1, 0.12, 0.2]);
     R.mat = 0;
+    if (D > 0.15) {
+      // the cross bars and a snowy sill, as on the front
+      R.polyline([P(Xr, y0, sm), P(Xr, y1, sm)], 0.12 * sm, mul(wall, 0.6));
+      R.polyline([P(Xr, ym, s0), P(Xr, ym, s1)], 0.12 * sm, mul(wall, 0.6));
+      R.poly([P(Xr, y1, s0 + 0.004), P(Xr, y1, s1 - 0.004), P(Xr, y1 + 0.35, s1 - 0.004), P(Xr, y1 + 0.35, s0 + 0.004)], snow, 0.9);
+    }
   }
   // the roof's right slope, under snow, and its eave
   const e0 = [Xr + ov, wallTop + 0.4], ap = [X + h.w / 2, ridgeY];
