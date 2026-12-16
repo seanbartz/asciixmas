@@ -431,6 +431,9 @@ export function deerPoint(x, y, s, tilt, lx, ly) {
   return [x + (lx * c - ly * sn) * s, y + (lx * sn + ly * c) * s];
 }
 
+// a point of the sleigh in its local frame, in the world (as deerPoint, plus the sleigh's shear)
+export const sleighPoint = (x, y, s, tilt, shear, lx, ly) => deerPoint(x, y, s, tilt, lx, ly + (shear || 0) * (lx - 10));
+
 // ---------- sleigh with Santa ----------
 // local frame: x 0..20, runners at y = 0
 export function sleigh(R, x, y, s, t, opts = {}) {
@@ -438,6 +441,8 @@ export function sleigh(R, x, y, s, t, opts = {}) {
   const C = c => mixc(c, [0.02, 0.02, 0.05], sil);
   const red = C([0.72, 0.05, 0.07]), dred = C([0.42, 0.02, 0.04]), gold = C([1, 0.78, 0.25]);
   R.push(); R.translate(x, y); if (opts.tilt) R.rotate(opts.tilt); R.scale(s, s);
+  // on a roof seen in perspective the runners follow the ridge (sheared about the middle)
+  if (opts.shear) { R.translate(10, 0); R.shearY(opts.shear); R.translate(-10, 0); }
   // sack + gifts in the back
   if (opts.sack !== false) {
     R.ellipse(4.5, -8.6, 3.0, 2.6, C([0.45, 0.2, 0.12]));

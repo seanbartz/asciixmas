@@ -97,7 +97,8 @@ export const ALT_LAND = PRE.feetY - LAND.ridgeY;
   L.ux = (L.vx - L.ax) / L.R; L.uy = (L.vy - L.ay) / L.R;
   L.x0 = -66; L.d0 = 18;                           // the sleigh's back end stands this far along the ridge
   L.chimD = 3.5;                                   // the chimney, between the front gable and the sleigh
-  L.k = 0.85;                                      // standing, they close up: each partly hides the next
+  L.k = 0.85;
+  L.slope = L.uy / L.ux;                           // the ridge's slope on screen                                      // standing, they close up: each partly hides the next
 }
 // a front-plane point (x, y) seen at depth scale s
 export const proj = (x, y, s) => [LAND.vx + (x - LAND.vx) * s, LAND.vy + (y - LAND.vy) * s];

@@ -228,6 +228,8 @@ export class Raster {
     m[0] = a; m[1] = b; m[2] = cc; m[3] = d;
   }
   scale(sx, sy = sx) { const m = this.M; m[0] *= sx; m[1] *= sx; m[2] *= sy; m[3] *= sy; }
+  // local y' = y + k x: keeps verticals vertical while horizontals slope (one-point perspective)
+  shearY(k) { const m = this.M; m[0] += m[2] * k; m[1] += m[3] * k; }
 
   fill(r, g, b) { this.r.fill(r); this.g.fill(g); this.b.fill(b); this.m.fill(this.mat); }
   // vertical gradient by world y: stops [[y, [r,g,b]], ...]

@@ -4,7 +4,7 @@ import { era } from './era.js';
 import { camera, toText, rgb } from './grid.js';
 import { GROUND_Y } from './layout.js';
 import { FORM_PIX, SCENE, LAND, hash, clamp, smooth, lerp, onRidge, ridgeD, ridgeSpot } from './world.js';
-import { sky, stars, moon, aurora, hills, ground, house, drawChimney, tree, lamp, deer, deerPoint, sleigh, dot } from './draw.js';
+import { sky, stars, moon, aurora, hills, ground, house, drawChimney, tree, lamp, deer, deerPoint, sleighPoint, sleigh, dot } from './draw.js';
 
 let SANTA = null;
 import('./santa.js').then(m => { SANTA = m; }).catch(() => {});
@@ -109,7 +109,7 @@ export const finaleChapter = {
 
     // ---- Santa: up the chimney, onto the roof, into the sleigh ----
     const home = ridgeSpot(FORM_PIX[0]);
-    const seatX = home.x + 12.2 * home.s, seatY = home.fy - 5 * home.s;
+    const seatX = home.x + 12.2 * home.s, seatY = home.fy + (LAND.slope * 2.2 - 5) * home.s;
     let seated = t >= T.seated;
     if (!seated && t >= T.out) {
       let x = chX, y, pose = { face: 'front', sack: false, tint: [0.72, 0.72, 0.88] };
@@ -144,19 +144,20 @@ export const finaleChapter = {
         const x = q.x, c = path.at(a + el.w * s1 / 2);
         let fy = c.y;
         const tilt = a > path.a1 ? clamp(Math.atan2(q.ty, q.tx), -0.6, 0.25) * clamp((a - path.a1) / 8, 0, 1) : 0;
+        const shear = LAND.slope * (1 - clamp((a - path.a1) / 8, 0, 1));   // along the ridge, then the path's own tilt
         if (el.back) fy -= 1.8 * s1;
         const inMoon = Math.hypot(x + el.w * s1 / 2 - mx, fy - 4 * s1 - my) < mr * 0.98 ? 0.85 : 0;
-        return { el, x, fy, s: s1, tilt, sil: inMoon, a };
+        return { el, x, fy, s: s1, tilt, shear, sil: inMoon, a };
       });
       const gallop = t * Math.PI * 2 * 2.2;
       const drawEl = o => {
-        if (o.el.kind === 'sleigh') { sleigh(R, o.x, o.fy, o.s, t, { tilt: o.tilt, D: 1, sil: o.sil, santa: seated, wave: seated && t < T.go + 2.5 }); return; }
+        if (o.el.kind === 'sleigh') { sleigh(R, o.x, o.fy, o.s, t, { tilt: o.tilt, shear: o.shear, D: 1, sil: o.sil, santa: seated, wave: seated && t < T.go + 2.5 }); return; }
         const ph = gallop * fly + (o.el.pair || 0) * 0.9 + (o.el.back ? 0.5 : 0);
         deer(R, o.x, o.fy, o.s, ph, { fly: Math.max(0.05, fly), tilt: o.tilt, D: 1, rudolph: o.el.rudolph, dim: o.el.back ? 0.68 : 1, sil: o.sil });
       };
       // reins first, then from the farthest to the nearest
       const sl = els[0];
-      const pts = [deerPoint(sl.x, sl.fy, sl.s, sl.tilt, 18.6, -5.4)];
+      const pts = [sleighPoint(sl.x, sl.fy, sl.s, sl.tilt, sl.shear, 18.6, -5.4)];
       for (const o of els) if (o.el.kind === 'deer' && !o.el.back) pts.push(deerPoint(o.x, o.fy, o.s, o.tilt, 5.6, -4.4));
       R.polyline(pts, 0.3 * sl.s, [0.35, 0.2, 0.1]);
       els.filter(o => o.el.kind === 'deer').sort((p, q) => q.a - p.a).forEach(drawEl);
