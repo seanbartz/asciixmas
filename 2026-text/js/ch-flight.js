@@ -193,9 +193,9 @@ function cameraFor(t, L, e, lead) {
   // landing: frame the house and the team along its ridge, then close in on the chimney
   if (t > T_LAND) {
     const k = smooth(T_LAND + 1.5, T_STOP + 1.5, t);
-    const zl = (L.portrait ? 1.0 : 1.05) * Math.min(1, L.viewW / 80);
+    const zl = (L.portrait ? 0.85 : 0.88) * Math.min(1, L.viewW / 80);
     const k2 = smooth(T_STOP + 1.5, T_STOP + 6, t);
-    const tx = lerp(LAND.ax + 20, LAND.ax + 10, k2), ty = LAND.ridgeY + lerp(5, 1, k2);
+    const tx = lerp(LAND.ax + 22, LAND.ax + 12, k2), ty = LAND.ridgeY + lerp(12, 5, k2);
     cx = lerp(cx, tx, k); cy = lerp(cy, ty, k); z = lerp(z, zl * lerp(1, 1.2, k2), k);
   }
   return { cx, cy, z };

@@ -25,7 +25,7 @@ function santa(R, x, y, s, pose) {
 const PAN = [40, -9];
 function camAt(L, zl, k) {
   const H0 = L.viewH / zl;
-  return [LAND.ax + 22 + k * PAN[0], Math.min(LAND.ridgeY + 2, GROUND_Y + 4 - H0 / 2) + k * PAN[1]];
+  return [LAND.ax + 22 + k * PAN[0], GROUND_Y + 3 - H0 / 2 + k * PAN[1]];
 }
 // The moon hangs in the sky at a fixed place in the frame (it's far away): center and radius
 // for a camera centered at c, with the window size of cam. Upper right; on tall (portrait)

@@ -78,7 +78,7 @@ export const formCenter = text => (text ? -23.5 : -28.5);
 // ---------- altitude path ----------
 // the team's feet are at world y = PRE.feetY - alt(x)
 const X_TO = PRE.rudolphX + 26;          // leaves the ground here
-export const LAND = { ridgeY: 20 };      // landing roof ridge (world y)
+export const LAND = { ridgeY: 8 };      // landing roof ridge (world y)
 export const ALT_LAND = PRE.feetY - LAND.ridgeY;
 
 // ---------- the landing house, in perspective ----------
@@ -90,9 +90,9 @@ export const ALT_LAND = PRE.feetY - LAND.ridgeY;
 // further back) is drawn at V + (P - V) * s.
 {
   const L = LAND;
-  L.w = 26; L.roofH = 8;                           // the front gable
+  L.w = 26; L.roofH = 12;                          // the front gable
   L.ax = X_STOP - 74; L.ay = L.ridgeY;             // its apex
-  L.vx = L.ax + 80; L.vy = GROUND_Y - 6;           // the vanishing point, at the eye's height
+  L.vx = L.ax + 80; L.vy = GROUND_Y - 9;           // the vanishing point, at the eye's height
   L.R = Math.hypot(L.vx - L.ax, L.vy - L.ay);      // apex to vanishing point
   L.ux = (L.vx - L.ax) / L.R; L.uy = (L.vy - L.ay) / L.R;
   L.x0 = -66; L.d0 = 18;                           // the sleigh's back end stands this far along the ridge

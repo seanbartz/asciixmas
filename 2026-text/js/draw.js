@@ -151,11 +151,14 @@ export function house(R, h, X, gy, e, t, opts = {}) {
   const winC = mul([1, 0.78, 0.38], dim);
   const nW = Math.max(1, Math.floor((h.w - 4) / 5));
   const doorX = X + h.w * h.door;
-  for (let i = 0; i < nW; i++) {
+  // a tall house has two floors of windows; the door only cuts into the ground floor
+  const floors = h.wallH > 14 ? [0.13, 0.52] : [0.28];
+  for (let j = 0; j < nW * floors.length; j++) {
+    const i = j % nW, fl = (j / nW) | 0, top = fl < floors.length - 1;
     const wx = X + 1.8 + (i + 0.5) * (h.w - 3.6) / nW - 1.3;
-    if (Math.abs(wx + 1.3 - doorX - 1.2) < 3) continue;
-    const wy = wallTop + h.wallH * 0.28, ww = 2.6, wh = Math.min(3, h.wallH * 0.34);
-    const lit = h2(h.seed, i) < 0.8;
+    if (!top && Math.abs(wx + 1.3 - doorX - 1.2) < 3) continue;
+    const wy = wallTop + h.wallH * floors[fl], ww = 2.6, wh = Math.min(3, h.wallH * 0.34);
+    const lit = h2(h.seed, j) < 0.8;
     if (lit && f.noseGlow && !far) R.glow(wx + ww / 2, wy + wh / 2, 2.2, [0.5, 0.33, 0.1], 0.45 * dim, 2);
     R.mat = lit ? MAT.GLASS : 0;
     R.rect(wx, wy, ww, wh, lit ? winC : mul([0.1, 0.12, 0.2], dim));
@@ -236,10 +239,11 @@ function houseDepth(R, h, X, gy, wallTop, ridgeY, wall, roof, snow, D, f, e, t) 
   R.mat = MAT.WOOD;
   R.poly([[Xr, gy], [Xr, wallTop], P(Xr, wallTop, sb), P(Xr, gy, sb)], mul(wall, 0.7));
   R.mat = 0;
-  const y0 = wallTop + h.wallH * 0.28, y1 = y0 + Math.min(3, h.wallH * 0.34);
-  for (let i = 0; i < 5; i++) {
-    const s0 = lerp(1, sb, (i + 0.3) / 5), s1 = lerp(1, sb, (i + 0.62) / 5);
-    const lit = h2(h.seed + 5, i) < 0.75;
+  const floors = h.wallH > 14 ? [0.13, 0.52] : [0.28], wh = Math.min(3, h.wallH * 0.34);
+  for (let j = 0; j < 3 * floors.length; j++) {
+    const i = j % 3, y0 = wallTop + h.wallH * floors[(j / 3) | 0], y1 = y0 + wh;
+    const s0 = lerp(1, sb, (i + 0.35) / 3), s1 = lerp(1, sb, (i + 0.6) / 3);
+    const lit = h2(h.seed + 5, j) < 0.75;
     R.mat = lit ? MAT.GLASS : 0;
     R.poly([P(Xr, y0, s0), P(Xr, y0, s1), P(Xr, y1, s1), P(Xr, y1, s0)], lit ? [1, 0.78, 0.38] : [0.1, 0.12, 0.2]);
     R.mat = 0;
