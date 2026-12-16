@@ -5,7 +5,7 @@ import { PRE, GROUND_Y, GROUND_ROW } from './layout.js';
 import { PH } from './ch-original.js';
 import {
   YS, T_LAND, T_STOP, T_END, yearAt, yearFloat, leadX, speedAt, X_STOP, FORM_TEXT, FORM_PIX, formCenter,
-  feetY, alt, SCENE, LAND, hash, h2, clamp, smooth, lerp, LIGHTS, WALL,
+  feetY, alt, SCENE, LAND, hash, h2, clamp, smooth, lerp, LIGHTS, WALL, ridgeSpot, onRidge, ridgeD,
 } from './world.js';
 import { sky, stars, moon, aurora, hills, ground, house, drawChimney, tree, lamp, deer, deerPoint, sleigh, dot, mul, mixc } from './draw.js';
 
@@ -190,12 +190,12 @@ function cameraFor(t, L, e, lead) {
     const fy = feetY(lead - 28) - 6;
     cy = lerp(cy, Math.min(GROUND_Y + 10 - H / 2, fy + H * 0.05), 0.5 * k);
   }
-  // landing: glide in toward the chimney
+  // landing: frame the house and the team along its ridge, then close in on the chimney
   if (t > T_LAND) {
     const k = smooth(T_LAND + 1.5, T_STOP + 1.5, t);
-    const zl = (L.portrait ? 1.45 : 1.7) * Math.min(1, L.viewW / 80);
+    const zl = (L.portrait ? 0.85 : 0.88) * Math.min(1, L.viewW / 80);
     const k2 = smooth(T_STOP + 1.5, T_STOP + 6, t);
-    const tx = lerp(X_STOP - 52, X_STOP - 66, k2), ty = LAND.ridgeY - lerp(2, 3, k2);
+    const tx = lerp(LAND.ax + 22, LAND.ax + 12, k2), ty = LAND.ridgeY + lerp(12, 5, k2);
     cx = lerp(cx, tx, k); cy = lerp(cy, ty, k); z = lerp(z, zl * lerp(1, 1.2, k2), k);
   }
   return { cx, cy, z };
@@ -401,7 +401,7 @@ function drawRaster(ctx, grid, t, L, e) {
   if (chim && ts > 0) {
     santaLate = santaOnRoof(R, ts, chim, e, t);
   }
-  if (chim && !(santaLate && santaLate.inFront)) drawChimney(R, chim, LAND.ridgeY, 1, D);
+  if (chim && !(santaLate && santaLate.inFront)) drawChimney(R, chim, 0, 1, D);
 
   // ---- the team ----
   const fly = t < T_LAND ? smooth(0, 6, alt(lead)) : 1 - smooth(T_STOP - 1.2, T_STOP - 0.1, t);
@@ -413,37 +413,54 @@ function drawRaster(ctx, grid, t, L, e) {
     const tilt = f.bank && fly > 0.3 ? Math.atan2(feetY(xc + 2) - feetY(xc - 2), 4) * 0.8 : 0;
     if (el.back) fy -= 1.8;
     const inMoon = yearAt(t) === 2025 && Math.hypot(xc - M.mx, fy - 5 - M.my) < M.mr * 0.95 ? 0.88 : 0;
-    return { el, x, fy, tilt, sil: inMoon };
+    if (t > T_LAND) {
+      // settling onto the ridge, which runs away from us: each one glides to its
+      // spot and shrinks with the distance, Rudolph first and the sleigh last
+      const r = ridgeSpot(el), t0 = T_STOP - 4.6 + (-el.x / 66) * 1.6;
+      const k = smooth(t0, t0 + 3.2, t);
+      return { el, x: lerp(x, r.x, k), fy: lerp(fy, r.fy, k), s: lerp(1, r.s, k), tilt: tilt * (1 - k), sil: inMoon };
+    }
+    return { el, x, fy, s: 1, tilt, sil: inMoon };
   });
   const drawEl = o => {
     const { el } = o;
     if (el.kind === 'sleigh') {
-      sleigh(R, o.x, o.fy, 1, t, { tilt: o.tilt, D, sil: o.sil, santa: !santaOut });
+      sleigh(R, o.x, o.fy, o.s, t, { tilt: o.tilt, D, sil: o.sil, santa: !santaOut });
       return;
     }
     const ph = (ts > 0 ? 0 : gallop) + (el.pair || 0) * 0.9 + (el.back ? 0.5 : 0) + (el.rudolph ? 0.3 : 0);
     const breathe = idle * Math.sin(t * 2 + (el.pair || 0)) * 0.05;
-    deer(R, o.x, o.fy, 1, ph, { fly: Math.max(fly, ts > 0 ? 0 : 0.15), tilt: o.tilt + breathe, D, rudolph: el.rudolph, dim: el.back ? 0.68 : 1, sil: o.sil });
+    deer(R, o.x, o.fy, o.s, ph, { fly: Math.max(fly, ts > 0 ? 0 : 0.15), tilt: o.tilt + breathe, D, rudolph: el.rudolph, dim: el.back ? 0.68 : 1, sil: o.sil });
   };
-  els.filter(o => o.el.back).forEach(drawEl);
-  drawEl(els[0]);
   // traces: sleigh front -> each front deer's chest -> Rudolph
   const sl = els[0];
-  const pts = [deerPoint(sl.x, sl.fy, 1, sl.tilt, 18.6, -5.4)];
-  for (const o of els) if (o.el.kind === 'deer' && !o.el.back) pts.push(deerPoint(o.x, o.fy, 1, o.tilt, 5.6, -4.4));
-  R.polyline(pts, 0.3, mixc([0.35, 0.2, 0.1], [0.02, 0.02, 0.05], sl.sil));
-  if (!santaOut) {
-    const hand = deerPoint(sl.x, sl.fy, 1, sl.tilt, 15.4, -7.2);
-    const p1 = pts[1];
-    R.polyline([hand, [(hand[0] + p1[0]) / 2, (hand[1] + p1[1]) / 2 + 1.2], [p1[0] + 0.8, p1[1] - 1.2]], 0.16, [0.85, 0.7, 0.3]);
+  const reins = () => {
+    const pts = [deerPoint(sl.x, sl.fy, sl.s, sl.tilt, 18.6, -5.4)];
+    for (const o of els) if (o.el.kind === 'deer' && !o.el.back) pts.push(deerPoint(o.x, o.fy, o.s, o.tilt, 5.6, -4.4));
+    R.polyline(pts, 0.3 * sl.s, mixc([0.35, 0.2, 0.1], [0.02, 0.02, 0.05], sl.sil));
+    if (!santaOut) {
+      const hand = deerPoint(sl.x, sl.fy, sl.s, sl.tilt, 15.4, -7.2);
+      const p1 = pts[1];
+      R.polyline([hand, [(hand[0] + p1[0]) / 2, (hand[1] + p1[1]) / 2 + 1.2 * sl.s], [p1[0] + 0.8 * sl.s, p1[1] - 1.2 * sl.s]], 0.16 * sl.s, [0.85, 0.7, 0.3]);
+    }
+  };
+  if (t > T_STOP - 2.6) {
+    // on the ridge they stand one behind another: draw from the farthest to the nearest
+    reins();
+    els.filter(o => o.el.kind === 'deer').sort((a, b) => b.el.x - a.el.x).forEach(drawEl);
+    drawEl(sl);
+  } else {
+    els.filter(o => o.el.back).forEach(drawEl);
+    drawEl(sl);
+    reins();
+    els.filter(o => o.el.kind === 'deer' && !o.el.back).forEach(drawEl);
   }
-  els.filter(o => o.el.kind === 'deer' && !o.el.back).forEach(drawEl);
   // Rudolph's nose
   const rud = els[els.length - 1];
-  const nose = deerPoint(rud.x, rud.fy, 1, rud.tilt, 8.9, -6.4);
+  const nose = deerPoint(rud.x, rud.fy, rud.s, rud.tilt, 8.9, -6.4);
   if (f.noseGlow) {
     const fl = 0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.3);
-    R.glow(nose[0], nose[1], lerp(0.6, 1.15, D) * fl, [1, 0.1, 0.05], lerp(0.5, 0.8, D));
+    R.glow(nose[0], nose[1], lerp(0.6, 1.15, D) * fl * rud.s, [1, 0.1, 0.05], lerp(0.5, 0.8, D));
     if (D > 0.55) R.glow(nose[0] + 2, nose[1] + 1, 4.5, [0.22, 0.02, 0.01], 0.22 * fl);
   }
   mark('team');
@@ -533,28 +550,34 @@ const LIGHT = new Set([' ', '·', '˙', '.', '`', "'", '-', '~', '≈', ',', ':'
 
 // ---------- Santa leaves the sleigh and goes down the chimney ----------
 function santaOnRoof(R, ts, chim, e, t) {
-  const ridge = LAND.ridgeY, s = 0.4;
-  const seatX = X_STOP - 66 + 12.2, chX = chim.x + chim.w / 2, chTop = chim.top - 1.2;
-  let x, y, pose = { face: 'left', sack: true, tint: [0.72, 0.72, 0.88] }, inFront = false, puff = 0;
+  // positions along the ridge (d back from the front gable); he grows as he walks toward us
+  const sl = ridgeSpot(FORM_PIX[0]);
+  const seatX = sl.x + 12.2 * sl.s, seatY = sl.fy - 6 * sl.s;
+  const dOut = ridgeD(FORM_PIX[0].x) - 2.5;                 // just behind the sleigh
+  const dCh = LAND.chimD + 2.4 * chim.s + 1.6;                // beside the chimney
+  const at = d => onRidge(d);
+  const chX = chim.x + chim.w / 2, chTop = chim.top - 1.2;
+  let x, y, sc = 0.4, pose = { face: 'left', sack: true, tint: [0.72, 0.72, 0.88] }, inFront = false, puff = 0;
   if (ts < 1.2) return null;                          // still seated
   if (ts < 2.2) {                                     // hop out of the sleigh onto the ridge
-    const u = (ts - 1.2) / 1.0;
-    x = lerp(seatX, seatX - 7, u); y = lerp(ridge - 6, ridge, u) - Math.sin(u * Math.PI) * 3;
+    const u = (ts - 1.2) / 1.0, p = at(dOut);
+    x = lerp(seatX, p.x, u); y = lerp(seatY, p.y, u) - Math.sin(u * Math.PI) * 3; sc *= lerp(sl.s, p.s, u);
     pose.walk = null;
   } else if (ts < 5.2) {                              // walk along the ridge to the chimney
-    const u = (ts - 2.2) / 3.0;
-    x = lerp(seatX - 7, chX + chim.w / 2 + 1.6, u); y = ridge;
+    const u = (ts - 2.2) / 3.0, p = at(lerp(dOut, dCh, u));
+    x = p.x; y = p.y; sc *= p.s;
     pose.walk = ts * 9;
   } else if (ts < 6.4) {                              // climb up onto the chimney
-    const u = smooth(0, 1, (ts - 5.2) / 1.2);
-    x = lerp(chX + chim.w / 2 + 1.6, chX, u); y = lerp(ridge, chTop, u) - Math.sin(u * Math.PI) * 2.5;
+    const u = smooth(0, 1, (ts - 5.2) / 1.2), p = at(dCh);
+    x = lerp(p.x, chX, u); y = lerp(p.y, chTop, u) - Math.sin(u * Math.PI) * 2.5; sc *= lerp(p.s, chim.s, u);
   } else if (ts < 7.6) {                              // a wave to us
-    x = chX; y = chTop; pose.face = 'front'; pose.armR = -2.4 + Math.sin(ts * 12) * 0.4; pose.mouth = 0.4;
+    x = chX; y = chTop; sc *= chim.s; pose.face = 'front'; pose.armR = -2.4 + Math.sin(ts * 12) * 0.4; pose.mouth = 0.4;
   } else {                                            // and down he goes
     const u = clamp((ts - 7.6) / 0.7, 0, 1);
-    x = chX; y = chTop + u * u * 11; pose.face = 'front'; pose.armL = -2.8; pose.armR = -2.8;
+    x = chX; y = chTop + u * u * 11; sc *= chim.s; pose.face = 'front'; pose.armL = -2.8; pose.armR = -2.8;
     inFront = true; puff = clamp((ts - 8.1) / 1.2, 0, 1);
   }
+  const s = sc;
   const draw = () => {
     if (SANTA?.drawSanta) SANTA.drawSanta(R, x, y, s, pose);
     else {
@@ -571,7 +594,7 @@ function santaOnRoof(R, ts, chim, e, t) {
     return {
       inFront: true,
       after: () => {
-        drawChimney(R, chim, LAND.ridgeY, 1, e.detail);
+        drawChimney(R, chim, 0, 1, e.detail);
         if (puff > 0 && puff < 1) for (let i = 0; i < 14; i++) {
           const a = hash(i) * Math.PI - Math.PI, r = puff * (2 + hash(i + 5) * 4);
           R.circle(chX + Math.cos(a) * r, chim.top - 1.5 + Math.sin(a) * r * 0.7 - puff * 2, 0.7 + puff * 1.2, [0.35, 0.33, 0.36], 0.55 * (1 - puff));
