@@ -3,8 +3,7 @@
 // A sprite is { lines: string[], colors: string[] }: `colors` is a parallel
 // array of strings of ANSI_KEYS letters (space = default light gray, 'n' =
 // the nose: red for Rudolph, brown for everyone else). Spaces in `lines` are
-// transparent. Pixel sprites (PIX_*) are arrays of strings where '.' is
-// transparent and every other character is an ANSI_KEYS letter.
+// transparent.
 
 export const ANSI_KEYS = { k: 0, r: 1, g: 2, y: 3, b: 4, m: 5, c: 6, w: 7, d: 8, R: 9, G: 10, Y: 11, B: 12, M: 13, C: 14, W: 15 };
 
@@ -204,52 +203,33 @@ export const ASCII_MOON = S(
    ' WWWWWW ']);
 
 // ---------------------------------------------------------------------------
-// Pixel art for the ANSI years. RIGHT-facing. y body, w belly, Y antlers,
-// W tail, d hooves, k eye, n nose.
-export const PIX_DEER = [
-  // legs stretched fore and aft
-  ['......Y.Y..',
-   '.......YY..',
-   '.......yyy.',
-   '.......ykyn',
-   'Wyyyyyyyy..',
-   '.yyyyyyyy..',
-   'yy.wwww.yy.',
-   'd.......d..'],
-  // legs gathered
-  ['......Y.Y..',
-   '.......YY..',
-   '.......yyy.',
-   '.......ykyn',
-   'Wyyyyyyyy..',
-   '.yyyyyyyy..',
-   '..ywwwyy...',
-   '...d..d....'],
-  // reaching
-  ['......Y.Y..',
-   '.......YY..',
-   '.......yyy.',
-   '.......ykyn',
-   'Wyyyyyyyy..',
-   '.yyyyyyyy..',
-   '.y.wwwwy.y.',
-   '.d.....d..d'],
+// The ANSI years (1991-95): one character per cell, drawn only with the
+// brightness ramp " .:-=+*#%@" in the 8/16 ANSI colors. Kept to a few flat
+// shapes so they read at 80 columns. RIGHT-facing. Each is { lines, colors }.
+// Deer: y body, Y antlers, W tail, n nose (red for Rudolph), w legs.
+const DEER_TOP = ['       + +', '       %%n', '=%%%%%%%% ', ' %%%%%%   '];
+const DEER_TOPC = ['       Y Y', '       yyn', 'Wyyyyyyyy ', ' yyyyyy   '];
+export const ANSI_DEER = [
+  S([...DEER_TOP, '=      =  '], [...DEER_TOPC, 'w      w  ']),   // legs stretched fore and aft
+  S([...DEER_TOP, '  :  :    '], [...DEER_TOPC, '  w  w    ']),   // legs gathered
+  S([...DEER_TOP, ' :    :   '], [...DEER_TOPC, ' w    w   ']),   // reaching
 ];
-
-export const PIX_SLEIGH = [
-  '.........W............',
-  '..........rr..........',
-  '..........rrr.........',
-  '...b.m...WWWWW........',
-  '..yyyyy...MkMM........',
-  '.yyyyyyy.WWWWWW.......',
-  'ryyyyyyy.rWWWWr.......',
-  'rryyyyyrrrrddrrrr..rr.',
-  'rrrrrrrrrrrrrrrrrrrr.Y',
-  '.rrrrrrrrrrrrrrrrrr..Y',
-  '..Y...Y.......Y....YY.',
-  '.YYYYYYYYYYYYYYYYYYY..',
-];
+// Santa in the sleigh: W pompom and beard, R coat and hat, y sack, gifts, r sleigh, Y runners.
+export const ANSI_SLEIGH = S(
+  ['            +       ',
+   '           %%%      ',
+   '   *+*     @@@      ',
+   '#  %%%%%  %%%%%   ##',
+   '################### ',
+   ' ################   ',
+   '  =================='],
+  ['            W       ',
+   '           RRR      ',
+   '   GMB     WWW      ',
+   'r  yyyyy  RRRRR   rr',
+   'rrrrrrrrrrrrrrrrrrr ',
+   ' rrrrrrrrrrrrrrrr   ',
+   '  YYYYYYYYYYYYYYYYYY']);
 
 // ---------------------------------------------------------------------------
 // drawSprite(grid, x, y, sprite, colorOf, opts)
