@@ -39,10 +39,15 @@ export function stars(R, cam, e, t, n = 140) {
 
 export function moon(R, x, y, r, e, t, k = 1) {
   if (e.f.moonGlow) R.glow(x, y, r * 2.2, [0.22, 0.24, 0.32], 0.55 * k, 2);
-  R.circle(x, y, r, [0.97 * k, 0.95 * k, 0.84 * k]);
+  // under strong bloom (the late years) a bright disc blurs to plain white, so the
+  // craters get more contrast there to stay visible
+  const c = e.kind === 'raster' ? clamp((e.fx.bloom - 0.4) / 0.4, 0, 1) : 0;
+  const lum = lerp(1, 0.86, c);
+  const crc = [lerp(0.84, 0.44, c) * k, lerp(0.82, 0.43, c) * k, lerp(0.74, 0.4, c) * k];
+  R.circle(x, y, r, [0.97 * k * lum, 0.95 * k * lum, 0.84 * k * lum]);
   if (e.detail > 0.25) {
     const cr = [[-0.3, -0.25, 0.22], [0.35, 0.1, 0.18], [-0.05, 0.4, 0.14], [0.25, -0.45, 0.1], [-0.45, 0.2, 0.09]];
-    for (const [a, b, s] of cr) R.circle(x + a * r, y + b * r, s * r, [0.84 * k, 0.82 * k, 0.74 * k], 0.85);
+    for (const [a, b, s] of cr) R.circle(x + a * r, y + b * r, s * r, crc, 0.85);
     R.ellipse(x + 0.12 * r, y + 0.1 * r, r * 0.95, r * 0.95, [0.6, 0.6, 0.62], 0.12);
   }
 }
@@ -393,6 +398,9 @@ export function deerPoint(x, y, s, tilt, lx, ly) {
   return [x + (lx * c - ly * sn) * s, y + (lx * sn + ly * c) * s];
 }
 
+// a point of the sleigh in its local frame, in the world (as deerPoint, plus the sleigh's shear)
+export const sleighPoint = (x, y, s, tilt, shear, lx, ly) => deerPoint(x, y, s, tilt, lx, ly + (shear || 0) * (lx - 10));
+
 // ---------- sleigh with Santa ----------
 // local frame: x 0..20, runners at y = 0
 export function sleigh(R, x, y, s, t, opts = {}) {
@@ -400,6 +408,8 @@ export function sleigh(R, x, y, s, t, opts = {}) {
   const C = c => mixc(c, [0.02, 0.02, 0.05], sil);
   const red = C([0.72, 0.05, 0.07]), dred = C([0.42, 0.02, 0.04]), gold = C([1, 0.78, 0.25]);
   R.push(); R.translate(x, y); if (opts.tilt) R.rotate(opts.tilt); R.scale(s, s);
+  // on a roof seen in perspective the runners follow the ridge (sheared about the middle)
+  if (opts.shear) { R.translate(10, 0); R.shearY(opts.shear); R.translate(-10, 0); }
   // sack + gifts in the back
   if (opts.sack !== false) {
     R.ellipse(4.5, -8.6, 3.0, 2.6, C([0.45, 0.2, 0.12]));

@@ -7,7 +7,7 @@ import {
   YS, T_LAND, T_STOP, T_END, yearAt, yearFloat, leadX, speedAt, X_STOP, FORM_TEXT, FORM_PIX, formCenter,
   feetY, alt, SCENE, LAND, hash, h2, clamp, smooth, lerp, LIGHTS, WALL, ridgeSpot, onRidge, ridgeD,
 } from './world.js';
-import { sky, stars, moon, aurora, hills, ground, house, drawChimney, tree, lamp, deer, deerPoint, sleigh, dot, mul, mixc } from './draw.js';
+import { sky, stars, moon, aurora, hills, ground, house, drawChimney, tree, lamp, deer, deerPoint, sleighPoint, sleigh, dot, mul, mixc } from './draw.js';
 
 let S = null;       // sprites (loaded lazily so a missing file can't break the page)
 let SANTA = null;   // procedural Santa
@@ -418,14 +418,14 @@ function drawRaster(ctx, grid, t, L, e) {
       // spot and shrinks with the distance, Rudolph first and the sleigh last
       const r = ridgeSpot(el), t0 = T_STOP - 4.6 + (-el.x / 66) * 1.6;
       const k = smooth(t0, t0 + 3.2, t);
-      return { el, x: lerp(x, r.x, k), fy: lerp(fy, r.fy, k), s: lerp(1, r.s, k), tilt: tilt * (1 - k), sil: inMoon };
+      return { el, x: lerp(x, r.x, k), fy: lerp(fy, r.fy, k), s: lerp(1, r.s, k), tilt: tilt * (1 - k), shear: LAND.slope * k, sil: inMoon };
     }
-    return { el, x, fy, s: 1, tilt, sil: inMoon };
+    return { el, x, fy, s: 1, tilt, shear: 0, sil: inMoon };
   });
   const drawEl = o => {
     const { el } = o;
     if (el.kind === 'sleigh') {
-      sleigh(R, o.x, o.fy, o.s, t, { tilt: o.tilt, D, sil: o.sil, santa: !santaOut });
+      sleigh(R, o.x, o.fy, o.s, t, { tilt: o.tilt, shear: o.shear, D, sil: o.sil, santa: !santaOut });
       return;
     }
     const ph = (ts > 0 ? 0 : gallop) + (el.pair || 0) * 0.9 + (el.back ? 0.5 : 0) + (el.rudolph ? 0.3 : 0);
@@ -435,11 +435,11 @@ function drawRaster(ctx, grid, t, L, e) {
   // traces: sleigh front -> each front deer's chest -> Rudolph
   const sl = els[0];
   const reins = () => {
-    const pts = [deerPoint(sl.x, sl.fy, sl.s, sl.tilt, 18.6, -5.4)];
+    const pts = [sleighPoint(sl.x, sl.fy, sl.s, sl.tilt, sl.shear, 18.6, -5.4)];
     for (const o of els) if (o.el.kind === 'deer' && !o.el.back) pts.push(deerPoint(o.x, o.fy, o.s, o.tilt, 5.6, -4.4));
     R.polyline(pts, 0.3 * sl.s, mixc([0.35, 0.2, 0.1], [0.02, 0.02, 0.05], sl.sil));
     if (!santaOut) {
-      const hand = deerPoint(sl.x, sl.fy, sl.s, sl.tilt, 15.4, -7.2);
+      const hand = sleighPoint(sl.x, sl.fy, sl.s, sl.tilt, sl.shear, 15.4, -7.2);
       const p1 = pts[1];
       R.polyline([hand, [(hand[0] + p1[0]) / 2, (hand[1] + p1[1]) / 2 + 1.2 * sl.s], [p1[0] + 0.8 * sl.s, p1[1] - 1.2 * sl.s]], 0.16 * sl.s, [0.85, 0.7, 0.3]);
     }
@@ -552,7 +552,7 @@ const LIGHT = new Set([' ', '·', '˙', '.', '`', "'", '-', '~', '≈', ',', ':'
 function santaOnRoof(R, ts, chim, e, t) {
   // positions along the ridge (d back from the front gable); he grows as he walks toward us
   const sl = ridgeSpot(FORM_PIX[0]);
-  const seatX = sl.x + 12.2 * sl.s, seatY = sl.fy - 6 * sl.s;
+  const seatX = sl.x + 12.2 * sl.s, seatY = sl.fy + (LAND.slope * 2.2 - 6) * sl.s;
   const dOut = ridgeD(FORM_PIX[0].x) - 2.5;                 // just behind the sleigh
   const dCh = LAND.chimD + 2.4 * chim.s + 1.6;                // beside the chimney
   const at = d => onRidge(d);
