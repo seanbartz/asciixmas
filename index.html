@@ -148,9 +148,9 @@ And may all your Christmases be amber or green,
 <dialog id="share">
   <h2 style="margin-top:0">Share this card</h2>
   <p>Send a friend a link to asciixmas. Optionally put your own name on it; it replaces the
-  <code>FROMWHO</code> line at the bottom of the card.</p>
+  <code>FROMWHO</code> line at the bottom of the card, which will read &ldquo;From <em>your name</em>&rdquo;.</p>
   <label style="display:block">FROMWHO:
-    <input id="fromInput" type="text" maxlength="66" placeholder="leave blank for the default"
+    <input id="fromInput" type="text" maxlength="61" placeholder="leave blank for the default"
       style="width:100%;box-sizing:border-box;margin-top:.3em;font:inherit;color:#ddd;background:#111;border:1px solid #444;border-radius:6px;padding:4px 8px">
   </label>
   <p style="margin-bottom:.3em">Link:</p>
@@ -1136,7 +1136,10 @@ void reindeer(void)
 /* ====================================================================== */
 
 const params = new URLSearchParams(location.search);
-const FROMWHO = (params.get('from') || 'From Larry Bartz and Sean Bartz').slice(0, 66);
+// ?from=Name shows "From Name"; a name that already starts with "From" is used as given.
+const fromName = (params.get('from') || '').trim();
+const FROMWHO = (fromName ? (/^from\b/i.test(fromName) ? fromName : 'From ' + fromName)
+                          : 'From Larry Bartz and Sean Bartz').slice(0, 66);
 const WARP = Math.max(1, Math.min(100, Number(params.get('warp')) || 1));   // fast-forward, for testing
 const nextFrame = params.has('timer')                                        // headless testing
   ? f => setTimeout(() => f(performance.now()), 16) : f => requestAnimationFrame(f);
@@ -1946,7 +1949,7 @@ function updateShare() {
   copyMsg.textContent = '';
 }
 document.getElementById('shareBtn').addEventListener('click', () => {
-  fromInput.value = (params.get('from') || '').slice(0, 66);
+  fromInput.value = (params.get('from') || '').trim().replace(/^from\s+/i, '').slice(0, 61);
   updateShare();
   document.getElementById('share').showModal();
   fromInput.focus();
