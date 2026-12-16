@@ -36,6 +36,22 @@ Press **R** or click **Replay** to run it again. After the reindeer land, button
 original Unix source ([`asciixmas.c`](asciixmas.c)) just the song lyrics from its comments, and a share dialog (with an optional FROMWHO) are offered, and the tree keeps
 twinkling.
 
+## Recording a video (for Bluesky)
+
+Bluesky posts can't run the page, but they play native video inline. `tools/record-video.cjs`
+renders the card to an MP4 of just the screen inside the monitor frame, with the real line
+timing (about 55 seconds at 9600 bps, then a few seconds of twinkling). It drives headless
+Chromium with Playwright's fake clock, so every frame is exactly 1/30 s of card time.
+Needs Node, Playwright with Chromium, and ffmpeg.
+
+```sh
+node tools/record-video.cjs --out asciixmas.mp4
+node tools/record-video.cjs --screen amber --from "Your Name" --out amber.mp4
+```
+
+Options: `--baud`, `--screen`, `--from` (same as the URL parameters), `--fps`, `--tail`
+(seconds after the show ends), `--size`, `--scale`, `--out`.
+
 ## 1989–2026
 
 Two sequels continue the card: Rudolph joins Santa's team and they fly through 37 years of
