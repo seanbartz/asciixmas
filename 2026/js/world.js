@@ -78,8 +78,45 @@ export const formCenter = text => (text ? -23.5 : -28.5);
 // ---------- altitude path ----------
 // the team's feet are at world y = PRE.feetY - alt(x)
 const X_TO = PRE.rudolphX + 26;          // leaves the ground here
-export const LAND = { ridgeY: 14 };      // landing roof ridge (world y)
+export const LAND = { ridgeY: 8 };      // landing roof ridge (world y)
 export const ALT_LAND = PRE.feetY - LAND.ridgeY;
+
+// ---------- the landing house, in perspective ----------
+// A gable-front house like its neighbours, seen from the corner: its ridge runs
+// away from us toward a vanishing point off to the right, so the whole team
+// stands along it in a line, each a little further off and smaller, partly
+// hidden by the one in front.
+// A point on the house's front (x, y) at depth scale s (1 at the front, smaller
+// further back) is drawn at V + (P - V) * s.
+{
+  const L = LAND;
+  L.w = 32; L.roofH = 12;                          // the front gable
+  L.ax = X_STOP - 74; L.ay = L.ridgeY;             // its apex
+  L.vx = L.ax + 80; L.vy = GROUND_Y - 9;           // the vanishing point, at the eye's height
+  L.R = Math.hypot(L.vx - L.ax, L.vy - L.ay);      // apex to vanishing point
+  L.ux = (L.vx - L.ax) / L.R; L.uy = (L.vy - L.ay) / L.R;
+  L.x0 = -66; L.d0 = 18;                           // the sleigh's back end stands this far along the ridge
+  L.chimD = 3.5;                                   // the chimney, between the front gable and the sleigh
+  L.k = 0.85;                                      // standing, they close up: each partly hides the next
+}
+// a front-plane point (x, y) seen at depth scale s
+export const proj = (x, y, s) => [LAND.vx + (x - LAND.vx) * s, LAND.vy + (y - LAND.vy) * s];
+// the point d world units back along the ridge from the front apex, and its scale
+export const onRidge = d => ({ x: LAND.ax + d * LAND.ux, y: LAND.ay + d * LAND.uy, s: 1 - d / LAND.R });
+// how far back along the ridge a formation offset x (FORM_PIX) stands: each step
+// back is a share (LAND.k) of the formation spacing at that spot's own scale
+export const ridgeD = x => LAND.R - (LAND.R - LAND.d0) * Math.exp(-LAND.k * (x - LAND.x0) / LAND.R);
+// the ridge's height at screen x
+export const ridgeYAt = x => LAND.ay + (x - LAND.ax) * LAND.uy / LAND.ux;
+// where a member of the team stands on the ridge: left edge x, feet y, scale s
+export function ridgeSpot(el) {
+  const p = onRidge(ridgeD(el.x));
+  let fy = ridgeYAt(p.x + el.w * p.s / 2);
+  if (el.back) fy -= 1.8 * p.s;
+  return { x: p.x, fy, s: p.s };
+}
+// the house reaches back a little past Rudolph
+LAND.backS = onRidge(ridgeD(0) + 7).s;
 function amp(y) {
   if (y <= 1990) return 1.2;
   if (y <= 1995) return 2.5;
@@ -145,11 +182,13 @@ export const SCENE = (() => {
     if (k < 0.5) { const h = makeHouse(r, fx, 0.65, true); far.push(h); fx += h.w + 2 + r() * 8; }
     else { const t = makeTree(r, fx, 0.7, true); far.push(t); fx += t.w + r() * 4; }
   }
-  // the landing house: long roof whose ridge holds the whole team
-  const ridge0 = X_STOP - 80, ridge1 = X_STOP + 14;
+  // the landing house: a gable-front house like the rest, seen in perspective (see LAND)
+  // keep the street clear just past the landing house, so no neighbour's roof shows
+  // behind its ridge (dropped after the fact, so the random scenery elsewhere stays as it was)
+  for (let i = near.length - 1; i >= 0; i--) if (near[i].x >= X_STOP + 40 && near[i].x < X_STOP + 58) near.splice(i, 1);
   const landing = {
-    type: 'house', landing: true, x: ridge0 - 12, w: ridge1 - ridge0 + 24, wallH: GROUND_Y - LAND.ridgeY - 11, roofH: 11,
-    wall: [0.55, 0.17, 0.13], roof: [0.2, 0.17, 0.18], chimney: -1, chimneyX: X_STOP - 72,
+    type: 'house', landing: true, x: LAND.ax - LAND.w / 2, w: LAND.w, wallH: GROUND_Y - LAND.ridgeY - LAND.roofH, roofH: LAND.roofH,
+    wall: [0.55, 0.17, 0.13], roof: [0.2, 0.17, 0.18], chimney: -1,
     door: 0.5, lights: true, lightSet: 0, wreath: true, snowman: true, decoDeer: true, inflatable: false, seed: 2026,
   };
   near.push(landing);

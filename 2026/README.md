@@ -18,9 +18,11 @@ A sequel to Larry Bartz's 1989 curses Christmas card (`../index.html`).
    | 2020–23 | Unicode 13 sextants | 24-bit | 60 fps | bloom |
    | 2024–26 | Unicode 16 octants | 24-bit | 60 fps | bloom |
 
-   They land on a roof and Santa goes down the chimney.
+   They land on a house seen from the corner, in perspective: its ridge runs away from us,
+   so the whole team stands along it, each one a little further off and smaller, and Santa
+   goes down the chimney.
 4. **Inside** — cookies, egg nog, four stockings, and a line from Clement Clarke Moore (1823).
-5. **The finale** — up the chimney and away past the moon.
+5. **The finale** — up the chimney, down the ridge and away past the moon.
 
 Every frame is a grid of character cells. Scenes are drawn into a small pixel buffer and
 converted to block characters (two colors per cell, like modern terminal image viewers);

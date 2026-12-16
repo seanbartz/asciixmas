@@ -2,7 +2,7 @@
 // trees, reindeer, sleigh. Everything is drawn in world units into a Raster
 // and only becomes characters at the end. `D` (detail) runs 0..1 over 1996–2026.
 import { GROUND_Y } from './layout.js';
-import { h2, hash, noise1, clamp, smooth, lerp, LIGHTS } from './world.js';
+import { h2, hash, noise1, clamp, smooth, lerp, LIGHTS, LAND, proj, onRidge } from './world.js';
 
 const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -104,18 +104,18 @@ export function house(R, h, X, gy, e, t, opts = {}) {
   const wallTop = gy - h.wallH, ridgeY = wallTop - h.roofH;
   const wall = mul(h.wall, (e.kind === 'ansi' ? 0.95 : 0.55) * dim), roof = mul(h.roof, dim), snow = mul([0.86, 0.9, 1], dim);
   const ov = 1.2; // eave overhang
-  const roofPts = h.landing
-    ? [[X - ov, wallTop + 0.4], [X + h.w + ov, wallTop + 0.4], [X + h.w - h.roofH, ridgeY], [X + h.roofH, ridgeY]]
-    : [[X - ov, wallTop + 0.4], [X + h.w + ov, wallTop + 0.4], [X + h.w / 2, ridgeY]];
+  const roofPts = [[X - ov, wallTop + 0.4], [X + h.w + ov, wallTop + 0.4], [X + h.w / 2, ridgeY]];
   // chimney (behind the roof)
   let chim = null;
-  if (h.landing) chim = { x: h.chimneyX - 2.4, w: 4.8, top: ridgeY - 6.5 };
+  if (h.landing) { const p = onRidge(LAND.chimD); chim = { x: p.x - 2.4 * p.s, w: 4.8 * p.s, top: p.y - 6.5 * p.s, base: p.y + 1.5 * p.s, s: p.s }; }
   else if (h.chimney >= 0) {
     const cx = X + h.w * h.chimney;
     const slopeY = ridgeY + Math.abs(cx - (X + h.w / 2)) / (h.w / 2) * h.roofH;
     chim = { x: cx - 1, w: 2.2, top: Math.min(slopeY, ridgeY + h.roofH * 0.6) - 2.6 };
   }
   if (chim && !opts.chimneyFront && !opts.skipChimney) drawChimney(R, chim, ridgeY, dim, D);
+  // the landing house reaches back in perspective: its side wall and roof first
+  if (h.landing) houseDepth(R, h, X, gy, wallTop, ridgeY, wall, roof, snow, D, f, e, t);
   // walls
   R.rect(X, wallTop, h.w, h.wallH, wall);
   if (D > 0.3) {
@@ -124,10 +124,7 @@ export function house(R, h, X, gy, e, t, opts = {}) {
   }
   // roof + snow
   R.poly(roofPts, roof);
-  if (h.landing) {
-    R.poly([[X - ov, wallTop + 0.4], [X + h.w + ov, wallTop + 0.4], [X + h.w - h.roofH + 0.5, ridgeY + 0.6], [X + h.roofH - 0.5, ridgeY + 0.6]], mul(roof, 1.15), 0.5);
-    R.poly([[X + h.roofH - 0.6, ridgeY - 0.5], [X + h.w - h.roofH + 0.6, ridgeY - 0.5], [X + h.w - h.roofH + 2.5, ridgeY + 2.4], [X + h.roofH - 2.5, ridgeY + 2.4]], snow);
-  } else {
+  {
     const sx = h.w / 2 + ov, k = 0.55;
     R.poly([[X + h.w / 2, ridgeY - 0.4], [X + h.w / 2 + sx * k, ridgeY + h.roofH * k], [X + h.w / 2 - sx * k, ridgeY + h.roofH * k]], snow);
     if (D > 0.2) for (let i = -3; i <= 3; i++) {
@@ -139,13 +136,18 @@ export function house(R, h, X, gy, e, t, opts = {}) {
   R.rect(X - ov, wallTop + 0.1, h.w + ov * 2, 0.6, snow, 0.9);
   // windows
   const winC = mul([1, 0.78, 0.38], dim);
-  const nW = Math.max(1, Math.floor((h.w - 4) / (h.landing ? 7 : 5)));
-  const doorX = X + h.w * h.door;
-  for (let i = 0; i < nW; i++) {
-    const wx = X + 1.8 + (i + 0.5) * (h.w - 3.6) / nW - 1.3;
-    if (Math.abs(wx + 1.3 - doorX - 1.2) < 3) continue;
-    const wy = wallTop + h.wallH * 0.28, ww = 2.6, wh = Math.min(3, h.wallH * 0.34);
-    const lit = h2(h.seed, i) < 0.8;
+  const ws = h.landing ? 1.4 : 1;   // the big landing house has bigger windows and door
+  const nW = Math.max(1, Math.floor((h.w - 4) / (5 * ws)));
+  const dw = 2.4 * ws, doorX = X + h.w * h.door + 1.2 - dw / 2;
+  // a tall house has two floors of windows; the door only cuts into the ground floor
+  const floors = h.wallH > 14 ? [0.13, 0.52] : [0.28];
+  for (let j = 0; j < nW * floors.length; j++) {
+    const i = j % nW, fl = (j / nW) | 0, top = fl < floors.length - 1;
+    const ww = 2.6 * ws, wh = Math.min(3 * ws, h.wallH * 0.34);
+    const wx = X + 1.8 + (i + 0.5) * (h.w - 3.6) / nW - ww / 2;
+    if (!top && Math.abs(wx + ww / 2 - doorX - dw / 2) < 3 * ws) continue;
+    const wy = wallTop + h.wallH * floors[fl];
+    const lit = h2(h.seed, j) < 0.8;
     if (lit && f.noseGlow && !far) R.glow(wx + ww / 2, wy + wh / 2, 2.2, [0.5, 0.33, 0.1], 0.45 * dim, 2);
     R.rect(wx, wy, ww, wh, lit ? winC : mul([0.1, 0.12, 0.2], dim));
     if (lit && f.interiors && h2(h.seed, i + 9) < 0.5) {
@@ -160,11 +162,13 @@ export function house(R, h, X, gy, e, t, opts = {}) {
     if (f.garland && D > 0.8 && lit) R.capsule(wx - 0.3, wy - 0.2, wx + ww + 0.3, wy - 0.2, 0.35, [0.1, 0.4, 0.15]);
   }
   // door
-  const dh = Math.min(4.6, h.wallH * 0.55);
-  R.rect(doorX, gy - dh, 2.4, dh, mul([0.32, 0.12, 0.08], dim));
-  if (D > 0.2) dot(R, doorX + 1.9, gy - dh / 2, [1, 0.85, 0.3], 1, false);
+  const dh = Math.min(4.6 * ws, h.wallH * 0.55);
+  if (h.landing) R.rect(doorX - 0.5, gy - dh - 0.5, dw + 1, dh + 0.5, mul([0.85, 0.82, 0.74], dim));   // a painted frame
+  R.rect(doorX, gy - dh, dw, dh, mul(h.landing ? [0.16, 0.3, 0.16] : [0.32, 0.12, 0.08], dim));
+  if (h.landing) R.rect(doorX + dw * 0.25, gy - dh + 0.6, dw * 0.5, 1.2, mul([1, 0.78, 0.38], dim));
+  if (D > 0.2) dot(R, doorX + dw - 0.5, gy - dh / 2, [1, 0.85, 0.3], 1, false);
   if (f.wreath && h.wreath) {
-    const cx = doorX + 1.2, cy = gy - dh + 1.2;
+    const cx = doorX + dw / 2, cy = gy - dh + 1.2 * ws;
     R.circle(cx, cy, 0.85, mul([0.1, 0.45, 0.15], dim));
     R.circle(cx, cy, 0.42, mul([0.32, 0.12, 0.08], dim));
     if (D > 0.3) R.circle(cx, cy + 0.75, 0.28, [0.9, 0.1, 0.1]);
@@ -211,7 +215,51 @@ export function house(R, h, X, gy, e, t, opts = {}) {
   return { wallTop, ridgeY, chim };
 }
 
+// The landing house's right side wall and roof slope, going back toward the
+// vanishing point (see LAND in world.js). Drawn before its front.
+function houseDepth(R, h, X, gy, wallTop, ridgeY, wall, roof, snow, D, f, e, t) {
+  const sb = LAND.backS, Xr = X + h.w, ov = 1.2;
+  const P = (x, y, s) => proj(x, y, s);
+  // the yard beside it, going back
+  const [bx, by] = P(Xr, gy, sb);
+  R.poly([[Xr, gy + 0.3], [bx, by], [bx + 60, by], [Xr + 60, gy + 0.3]], [0.66, 0.71, 0.87]);
+  // side wall, in shadow, with a row of windows that shrink into the distance
+  R.poly([[Xr, gy], [Xr, wallTop], P(Xr, wallTop, sb), P(Xr, gy, sb)], mul(wall, 0.7));
+  // Windows are spaced and sized evenly in real depth z (s = 1 / (1 + z)), so the
+  // ones further back come out narrower as well as shorter.
+  const floors = h.wallH > 14 ? [0.13, 0.52] : [0.28], wh = Math.min(4.2, h.wallH * 0.34);
+  const zb = 1 / sb - 1, wz = 0.09, S = z => 1 / (1 + z);
+  for (let j = 0; j < 3 * floors.length; j++) {
+    const i = j % 3, y0 = wallTop + h.wallH * floors[(j / 3) | 0], y1 = y0 + wh, ym = (y0 + y1) / 2;
+    const zc = zb * (i + 0.5) / 3.2, s0 = S(zc - wz / 2), s1 = S(zc + wz / 2), sm = S(zc);
+    const lit = h2(h.seed + 5, j) < 0.75;
+    R.poly([P(Xr, y0, s0), P(Xr, y0, s1), P(Xr, y1, s1), P(Xr, y1, s0)], lit ? [1, 0.78, 0.38] : [0.1, 0.12, 0.2]);
+    if (D > 0.15) {
+      // the cross bars and a snowy sill, as on the front
+      R.polyline([P(Xr, y0, sm), P(Xr, y1, sm)], 0.12 * sm, mul(wall, 0.6));
+      R.polyline([P(Xr, ym, s0), P(Xr, ym, s1)], 0.12 * sm, mul(wall, 0.6));
+      R.poly([P(Xr, y1, s0 + 0.004), P(Xr, y1, s1 - 0.004), P(Xr, y1 + 0.35, s1 - 0.004), P(Xr, y1 + 0.35, s0 + 0.004)], snow, 0.9);
+    }
+  }
+  // the roof's right slope, under snow, and its eave
+  const e0 = [Xr + ov, wallTop + 0.4], ap = [X + h.w / 2, ridgeY];
+  R.poly([e0, ap, P(ap[0], ap[1], sb), P(e0[0], e0[1], sb)], mul(snow, 0.9));
+  R.poly([[e0[0], e0[1] - 0.3], [e0[0], e0[1] + 0.5], P(e0[0], e0[1] + 0.5, sb), P(e0[0], e0[1] - 0.3, sb)], roof);
+  // lights along the side eave
+  if (f.lights && h.lights) {
+    const n = 26;
+    for (let i = 1; i <= n; i++) {
+      const s = lerp(1, sb, i / n), [x, y] = P(Xr + ov * 0.5, wallTop + 0.9, s);
+      const col = LIGHTS[(i + h.lightSet) % (D > 0.4 ? 6 : 4)];
+      const on = D > 0.5 ? 0.55 + 0.45 * Math.sin(t * 3 + i * 1.3 + h.seed) : (h2(i + 40, Math.floor(t * 2) + h.seed) < 0.75 ? 1 : 0.15);
+      if (D > 0.35) R.circle(x, y, 0.32 * s, mul(col, on));
+      else dot(R, x, y, col, on, false);
+    }
+  }
+}
+
 export function drawChimney(R, c, ridgeY, dim, D) {
+  if (c.base !== undefined) ridgeY = c.base - 3;
   const brick = mul([0.5, 0.18, 0.12], dim);
   R.rect(c.x, c.top, c.w, ridgeY - c.top + 3, brick);
   if (D > 0.3) for (let y = c.top + 0.9; y < ridgeY + 1; y += 0.9) R.rect(c.x, y, c.w, 0.12, mul(brick, 0.6));
