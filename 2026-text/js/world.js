@@ -90,7 +90,7 @@ export const ALT_LAND = PRE.feetY - LAND.ridgeY;
 // further back) is drawn at V + (P - V) * s.
 {
   const L = LAND;
-  L.w = 26; L.roofH = 12;                          // the front gable
+  L.w = 32; L.roofH = 12;                          // the front gable
   L.ax = X_STOP - 74; L.ay = L.ridgeY;             // its apex
   L.vx = L.ax + 80; L.vy = GROUND_Y - 9;           // the vanishing point, at the eye's height
   L.R = Math.hypot(L.vx - L.ax, L.vy - L.ay);      // apex to vanishing point

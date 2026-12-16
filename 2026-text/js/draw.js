@@ -149,15 +149,17 @@ export function house(R, h, X, gy, e, t, opts = {}) {
   R.mat = 0;
   // windows
   const winC = mul([1, 0.78, 0.38], dim);
-  const nW = Math.max(1, Math.floor((h.w - 4) / 5));
-  const doorX = X + h.w * h.door;
+  const ws = h.landing ? 1.4 : 1;   // the big landing house has bigger windows and door
+  const nW = Math.max(1, Math.floor((h.w - 4) / (5 * ws)));
+  const dw = 2.4 * ws, doorX = X + h.w * h.door + 1.2 - dw / 2;
   // a tall house has two floors of windows; the door only cuts into the ground floor
   const floors = h.wallH > 14 ? [0.13, 0.52] : [0.28];
   for (let j = 0; j < nW * floors.length; j++) {
     const i = j % nW, fl = (j / nW) | 0, top = fl < floors.length - 1;
-    const wx = X + 1.8 + (i + 0.5) * (h.w - 3.6) / nW - 1.3;
-    if (!top && Math.abs(wx + 1.3 - doorX - 1.2) < 3) continue;
-    const wy = wallTop + h.wallH * floors[fl], ww = 2.6, wh = Math.min(3, h.wallH * 0.34);
+    const ww = 2.6 * ws, wh = Math.min(3 * ws, h.wallH * 0.34);
+    const wx = X + 1.8 + (i + 0.5) * (h.w - 3.6) / nW - ww / 2;
+    if (!top && Math.abs(wx + ww / 2 - doorX - dw / 2) < 3 * ws) continue;
+    const wy = wallTop + h.wallH * floors[fl];
     const lit = h2(h.seed, j) < 0.8;
     if (lit && f.noseGlow && !far) R.glow(wx + ww / 2, wy + wh / 2, 2.2, [0.5, 0.33, 0.1], 0.45 * dim, 2);
     R.mat = lit ? MAT.GLASS : 0;
@@ -175,11 +177,13 @@ export function house(R, h, X, gy, e, t, opts = {}) {
     if (f.garland && D > 0.8 && lit) R.capsule(wx - 0.3, wy - 0.2, wx + ww + 0.3, wy - 0.2, 0.35, [0.1, 0.4, 0.15]);
   }
   // door
-  const dh = Math.min(4.6, h.wallH * 0.55);
-  R.rect(doorX, gy - dh, 2.4, dh, mul([0.32, 0.12, 0.08], dim));
-  if (D > 0.2) dot(R, doorX + 1.9, gy - dh / 2, [1, 0.85, 0.3], 1, false);
+  const dh = Math.min(4.6 * ws, h.wallH * 0.55);
+  if (h.landing) R.rect(doorX - 0.5, gy - dh - 0.5, dw + 1, dh + 0.5, mul([0.85, 0.82, 0.74], dim));   // a painted frame
+  R.rect(doorX, gy - dh, dw, dh, mul(h.landing ? [0.16, 0.3, 0.16] : [0.32, 0.12, 0.08], dim));
+  if (h.landing) { R.mat = MAT.GLASS; R.rect(doorX + dw * 0.25, gy - dh + 0.6, dw * 0.5, 1.2, mul([1, 0.78, 0.38], dim)); R.mat = 0; }
+  if (D > 0.2) dot(R, doorX + dw - 0.5, gy - dh / 2, [1, 0.85, 0.3], 1, false);
   if (f.wreath && h.wreath) {
-    const cx = doorX + 1.2, cy = gy - dh + 1.2;
+    const cx = doorX + dw / 2, cy = gy - dh + 1.2 * ws;
     R.circle(cx, cy, 0.85, mul([0.1, 0.45, 0.15], dim));
     R.circle(cx, cy, 0.42, mul([0.32, 0.12, 0.08], dim));
     if (D > 0.3) R.circle(cx, cy + 0.75, 0.28, [0.9, 0.1, 0.1]);
@@ -239,10 +243,10 @@ function houseDepth(R, h, X, gy, wallTop, ridgeY, wall, roof, snow, D, f, e, t) 
   R.mat = MAT.WOOD;
   R.poly([[Xr, gy], [Xr, wallTop], P(Xr, wallTop, sb), P(Xr, gy, sb)], mul(wall, 0.7));
   R.mat = 0;
-  const floors = h.wallH > 14 ? [0.13, 0.52] : [0.28], wh = Math.min(3, h.wallH * 0.34);
+  const floors = h.wallH > 14 ? [0.13, 0.52] : [0.28], wh = Math.min(4.2, h.wallH * 0.34);
   for (let j = 0; j < 3 * floors.length; j++) {
     const i = j % 3, y0 = wallTop + h.wallH * floors[(j / 3) | 0], y1 = y0 + wh;
-    const s0 = lerp(1, sb, (i + 0.35) / 3), s1 = lerp(1, sb, (i + 0.6) / 3);
+    const s0 = lerp(1, sb, (i + 0.3) / 3), s1 = lerp(1, sb, (i + 0.65) / 3);
     const lit = h2(h.seed + 5, j) < 0.75;
     R.mat = lit ? MAT.GLASS : 0;
     R.poly([P(Xr, y0, s0), P(Xr, y0, s1), P(Xr, y1, s1), P(Xr, y1, s0)], lit ? [1, 0.78, 0.38] : [0.1, 0.12, 0.2]);
