@@ -24,8 +24,13 @@ character edition is in `../2026/`.
 4. **Inside** — cookies, egg nog, four stockings, and a line from Clement Clarke Moore (1823).
 5. **The finale** — up the chimney and away past the moon.
 
-Every frame is a grid of character cells. From 1991 on, scenes are drawn into a small pixel
-buffer and turned into ordinary text characters the way ASCII-art converters do it: each
+Every frame is a grid of character cells. From 1991 to 1995 the scene is drawn straight into
+80 columns, one character per cell, the way ANSI artists of the time drew with a brightness
+ramp: only ` .:-=+*#%@` in the 8 (then 16) ANSI colors on black. With so few characters and
+colors it's kept to flat shapes, one texture each: a black sky with a few stars, `%` for fur
+and snow-covered roofs, `=` for siding, `+` for pine trees, `@` for lit windows, the moon and
+Rudolph's nose. The team is shown as four reindeer and Rudolph, without the back row.
+From 1996 on, scenes are drawn into a small pixel buffer and turned into ordinary text characters the way ASCII-art converters do it: each
 cell's 2×4 patch of pixels gets a character from a density ramp where it is smooth, and
 where it holds an edge it is matched against the measured shapes of that era's characters,
 so outlines come out as `/ \ | _ - ' ,` and so on. From 1996 the shading also depends on

@@ -551,7 +551,7 @@ export function camera(R, L, mode, cx, cy, z = 1) {
 // ======================================================================
 // raster -> text characters
 // ======================================================================
-// Each cell is sampled as a 2x4 patch of pixels (1x2 for the 1991-95 ramp).
+// Each cell is sampled as a 2x4 patch of pixels.
 // Smooth patches get a character from a density ramp (" .:-=+*#%@"), so areas
 // read as shading. Patches that contain a clear edge are matched against the
 // measured shapes of the era's outline characters (/ \ | _ - ' , ( ) < > ...),

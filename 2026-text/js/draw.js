@@ -22,7 +22,6 @@ export function dot(R, wx, wy, col, a = 1, add = true) {
 export function sky(R, cam, e, t) {
   const g = GROUND_Y;
   R.mat = MAT.SKY;
-  if (e.kind === 'ansi') { R.vgrad([[cam.y0, [0, 0, 0]], [g - 16, [0, 0, 0.04]], [g - 4, [0.05, 0.05, 0.3]], [g, [0.1, 0.1, 0.45]]]); return; }
   R.vgrad([[cam.y0, [0.004, 0.008, 0.045]], [g - 28, [0.02, 0.035, 0.13]], [g - 6, [0.07, 0.08, 0.24]], [g, [0.13, 0.12, 0.3]]]);
   R.mat = 0;
 }
@@ -112,7 +111,7 @@ export function house(R, h, X, gy, e, t, opts = {}) {
   const D = far ? Math.min(e.detail, 0.3) : e.detail, f = far ? Object.assign({}, e.f, { icicles: false, garland: false, interiors: false, smoke: e.f.smoke && D > 0.5 }) : e.f;
   const dim = opts.dim || 1;
   const wallTop = gy - h.wallH, ridgeY = wallTop - h.roofH;
-  const wall = mul(h.wall, (e.kind === 'ansi' ? 0.95 : 0.55) * dim), roof = mul(h.roof, dim), snow = mul([0.86, 0.9, 1], dim);
+  const wall = mul(h.wall, 0.55 * dim), roof = mul(h.roof, dim), snow = mul([0.86, 0.9, 1], dim);
   const ov = 1.2; // eave overhang
   const roofPts = h.landing
     ? [[X - ov, wallTop + 0.4], [X + h.w + ov, wallTop + 0.4], [X + h.w - h.roofH, ridgeY], [X + h.roofH, ridgeY]]

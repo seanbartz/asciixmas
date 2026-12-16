@@ -5,7 +5,7 @@ import { PRE, GROUND_Y, GROUND_ROW } from './layout.js';
 import { PH } from './ch-original.js';
 import {
   YS, T_LAND, T_STOP, T_END, yearAt, yearFloat, leadX, speedAt, X_STOP, FORM_TEXT, FORM_PIX, formCenter,
-  feetY, alt, SCENE, LAND, hash, h2, clamp, smooth, lerp, LIGHTS,
+  feetY, alt, SCENE, LAND, hash, h2, clamp, smooth, lerp, LIGHTS, WALL,
 } from './world.js';
 import { sky, stars, moon, aurora, hills, ground, house, drawChimney, tree, lamp, deer, deerPoint, sleigh, dot, mul, mixc } from './draw.js';
 
@@ -157,7 +157,6 @@ function drawAscii(grid, t, L, e) {
 // ======================================================================
 // Raster eras (1991–2026)
 // ======================================================================
-const PAL16 = Object.fromEntries(Object.entries(KEYS).map(([k, i]) => [k, [((ANSI[i] >> 16) & 255) / 255, ((ANSI[i] >> 8) & 255) / 255, (ANSI[i] & 255) / 255]]));
 
 function moonState(t, cam) {
   const vs = cam.W / 80;
@@ -202,6 +201,154 @@ function cameraFor(t, L, e, lead) {
   return { cx, cy, z };
 }
 
+// ======================================================================
+// ANSI eras (1991–1995): the scene drawn straight into 80 columns, one
+// character per cell, with only the brightness ramp " .:-=+*#%@" and the
+// 8 (then 16) ANSI colors on black. Flat shapes, one texture each, a black
+// sky: little enough that it still reads with so few characters and colors.
+// ======================================================================
+const WALL_ANSI = [1, 7, 4, 2, 7, 3, 5];        // ANSI color per WALL entry in world.js
+function drawAnsi(ctx, grid, t, L, e) {
+  const lead = leadX(t);
+  const { cx, cy } = cameraFor(t, L, e, lead);
+  const cols = grid.cols, rows = grid.rows;
+  const W = L.viewW, H = L.viewH;
+  const x0 = Math.round(cx - W / 2), y0 = cy - H / 2;
+  const cw = W / cols, chh = H / rows;
+  const col = idx => (e.quant === 'ansi8' && idx === 8 ? ansiColor(e, 7) : ansiColor(e, idx));
+  const cX = wx => Math.floor((wx - x0) / cw), cY = wy => Math.floor((wy - y0) / chh);
+  const blank = (x, y) => { if (x >= 0 && y >= 0 && x < cols && y < rows) return grid.code[y * cols + x] === 0; return false; };
+  const put = (x, y, ch, k) => grid.put(x, y, ch, col(k));
+  const sprite = (x, y, sp, keyCol, chOf) => {
+    for (let r = 0; r < sp.lines.length; r++) {
+      const line = sp.lines[r], cl = sp.colors[r];
+      for (let c = 0; c < line.length; c++) {
+        if (line[c] === ' ') continue;
+        const k = cl[c];
+        put(x + c, y + r, chOf ? chOf(line[c], k) : line[c], keyCol(k));
+      }
+    }
+  };
+  grid.clear(BLACK);
+  const gRow = cY(GROUND_Y);
+
+  // stars: a few points of light that twinkle through . + *
+  for (let i = 0; i < 26; i++) {
+    const span = W * 1.3;
+    const x = cX(x0 + ((((hash(i * 3 + 1) * span - x0 * 0.05) % span) + span) % span) - W * 0.15);
+    const y = cY(y0 + Math.pow(hash(i * 3 + 2), 1.3) * (GROUND_Y - 12 - y0));
+    if (y >= gRow - 6) continue;
+    const tw = h2(i, Math.floor(t * 1.5));
+    put(x, y, tw < 0.08 ? '*' : tw < 0.2 ? '+' : '.', hash(i * 5) < 0.35 ? 15 : 7);
+  }
+
+  // the moon: a disc whose edge cells use lighter characters
+  const M = moonState(t, { x0, y0, W, H });
+  for (let r = cY(M.my - M.mr) - 1; r <= cY(M.my + M.mr) + 1; r++) {
+    for (let c = cX(M.mx - M.mr) - 1; c <= cX(M.mx + M.mr) + 1; c++) {
+      let n = 0;
+      for (let j = 0; j < 4; j++) for (let i = 0; i < 2; i++) {
+        const wx = x0 + (c + (i + 0.5) / 2) * cw, wy = y0 + (r + (j + 0.5) / 4) * chh;
+        if ((wx - M.mx) ** 2 + (wy - M.my) ** 2 < M.mr * M.mr) n++;
+      }
+      if (n >= 3) put(c, r, n >= 6 ? '@' : '%', 15);
+      else grid.set(c, r, 0);
+    }
+  }
+
+  // snow on the ground: a bright edge, then quiet dots
+  for (let r = gRow; r < rows; r++) for (let c = 0; c < cols; c++) {
+    if (r === gRow) put(c, r, '-', 15);
+    else if (h2(c + x0, r * 7 + 3) < 0.28) put(c, r, '.', 7);
+  }
+
+  // houses, trees and lamps along the street (the near layer only)
+  for (const it of SCENE.near) {
+    if (it.landing || it.x > x0 + W + 6 || it.x + (it.w || 2) < x0 - 8) continue;
+    if (it.type === 'house') {
+      const wallTop = GROUND_Y - it.wallH, ridgeY = wallTop - it.roofH;
+      const a = cX(it.x), b = cX(it.x + it.w) - 1, wr = cY(wallTop), rr = cY(ridgeY);
+      const wc = WALL_ANSI[WALL.indexOf(it.wall)] ?? 7;
+      // chimney
+      if (it.chimney >= 0) {
+        const ccx = cX(it.x + it.w * it.chimney);
+        for (let r = rr; r < wr; r++) for (let c = ccx; c <= ccx + 1; c++) put(c, r, '#', 1);
+        put(ccx, rr - 1, '=', 15); put(ccx + 1, rr - 1, '=', 15);
+      }
+      // walls
+      for (let r = wr; r < gRow; r++) for (let c = a; c <= b; c++) put(c, r, '=', wc);
+      // roof: snow-covered, stepping in toward the ridge
+      const mid = (a + b) / 2, half = (b - a) / 2 + 1;
+      for (let r = rr; r < wr; r++) {
+        const hw = half * (r - rr + 1) / (wr - rr);
+        for (let c = Math.ceil(mid - hw); c <= Math.floor(mid + hw); c++) put(c, r, r === rr || Math.abs(c - mid) > hw - 1 ? '@' : '%', r === rr ? 15 : 7);
+      }
+      // lights under the eave, every third cell
+      if (e.f.lights && it.lights) for (let c = a; c <= b; c += 3) {
+        if (h2(c - a + it.seed, Math.floor(t * 2.5)) < 0.75) put(c, wr, '*', [9, 10, 11, 12, 13, 14][((c - a) / 3 + it.lightSet) % 6]);
+      }
+      // a door (an opening) and lit windows
+      const dc = Math.round(a + (b - a) * it.door);
+      for (let r = Math.max(wr + 1, gRow - 2); r < gRow; r++) { grid.set(dc, r, 0); grid.set(dc + 1, r, 0); }
+      const wy = Math.min(gRow - 2, wr + 2);
+      for (const u of [0.18, 0.82]) {
+        const wx = Math.round(a + (b - a) * u - 0.5);
+        if (Math.abs(wx - dc) < 3) continue;
+        put(wx, wy, '@', 11); put(wx + 1, wy, '@', 11);
+      }
+    } else if (it.type === 'tree') {
+      const xc = cX(it.x + it.w / 2), top = cY(GROUND_Y - it.h), base = gRow - 1;
+      const n = base - top;
+      for (let r = top; r < base; r++) {
+        const hw = Math.round((r - top + 1) / n * it.w / 2);
+        for (let c = xc - hw; c <= xc + hw; c++) put(c, r, '+', 2);
+      }
+      put(xc, base, '#', 3);
+      if (it.lit) put(xc, top - 1, '*', 11);
+    } else {
+      const xc = cX(it.x);
+      put(xc, gRow - 3, '@', 11); put(xc, gRow - 2, ':', 7); put(xc, gRow - 1, ':', 7);
+    }
+  }
+
+  // the team: the sleigh, the harness, the four front deer and Rudolph (the
+  // back row of the pairs is left out; at this size it only muddles the shapes)
+  const D = S?.ANSI_DEER, SL = S?.ANSI_SLEIGH;
+  if (D && SL) {
+    const v = speedAt(t);
+    const order = [0, 1, 2, 1];
+    const legF = i => (v < 0.5 ? 1 : order[(Math.floor(t * 10) + i) % order.length]);
+    const pos = el => {
+      const x = lead + el.x, fy = feetY(x + el.w / 2);
+      return { c: cX(x), r: cY(fy - 0.01) };
+    };
+    const deerCol = rud => k => (k === 'n' ? (rud ? 9 : 3) : KEYS[k]);
+    const deerCh = rud => (ch, k) => (k === 'n' ? (rud ? '@' : '%') : ch);
+    const sl = pos(FORM_PIX[0]);
+    const slTop = sl.r - SL.lines.length + 1;
+    sprite(sl.c, slTop, SL, k => KEYS[k]);
+    const fronts = FORM_PIX.filter(el => el.kind === 'deer' && !el.back).map(el => ({ el, ...pos(el) }));
+    // harness: from the sleigh's front to each deer's chest, on the body row
+    const chain = [{ end: sl.c + 19, row: slTop + 4 }, ...fronts.map(o => ({ start: o.c + 1, end: o.c + 9, row: o.r - 2 }))];
+    for (let i = 0; i + 1 < chain.length; i++) {
+      const A = chain[i], B = chain[i + 1];
+      for (let x = A.end; x < B.start; x++) put(x, Math.round(lerp(A.row, B.row, (x - A.end) / Math.max(1, B.start - A.end))), '-', 3);
+    }
+    for (const o of fronts) {
+      const sp = D[legF(o.el.pair || 0)];
+      sprite(o.c, o.r - sp.lines.length + 1, sp, deerCol(o.el.rudolph), deerCh(o.el.rudolph));
+    }
+  }
+
+  // falling snow, from 1993: only in empty sky
+  if (e.f.snow) for (let i = 0; i < 30; i++) {
+    const span = W + 4, hh = H;
+    const x = cX(x0 + ((((hash(i * 7 + 1) * 3000 - t * 4) % span) + span) % span));
+    const y = cY(y0 + ((((hash(i * 7 + 2) * 700 + t * 6) % hh) + hh) % hh));
+    if (blank(x, y)) put(x, y, hash(i) < 0.25 ? '*' : '.', 15);
+  }
+}
+
 const PROF = (globalThis.PROF = {});
 let _pt = 0;
 const mark = k => { const n = performance.now(); PROF[k] = (PROF[k] || 0) + n - _pt; _pt = n; };
@@ -212,11 +359,10 @@ function drawRaster(ctx, grid, t, L, e) {
   const { cx, cy, z } = cameraFor(t, L, e, lead);
   const cam = camera(R, L, e.mode, cx, cy, z);
   R.aa = e.aa;
-  const ansi = e.kind === 'ansi';
 
   sky(R, cam, e, t);
   if (f.aurora) aurora(R, cam, e, t, smooth(YS[2016], YS[2018], t));
-  stars(R, cam, e, t, ansi ? 0 : 160);
+  stars(R, cam, e, t, 160);
   const M = moonState(t, cam);
   moon(R, M.mx, M.my, M.mr, e, t);
   mark('sky');
@@ -269,45 +415,32 @@ function drawRaster(ctx, grid, t, L, e) {
     const inMoon = yearAt(t) === 2025 && Math.hypot(xc - M.mx, fy - 5 - M.my) < M.mr * 0.95 ? 0.88 : 0;
     return { el, x, fy, tilt, sil: inMoon };
   });
-  const usePix = ansi && S?.PIX_DEER;
   const drawEl = o => {
     const { el } = o;
     if (el.kind === 'sleigh') {
-      if (usePix && S.PIX_SLEIGH) {
-        const sp = S.PIX_SLEIGH;
-        R.pixels(o.x, o.fy - sp.length + 0.5, sp, PAL16);
-      } else sleigh(R, o.x, o.fy, 1, t, { tilt: o.tilt, D, sil: o.sil, santa: !santaOut });
+      sleigh(R, o.x, o.fy, 1, t, { tilt: o.tilt, D, sil: o.sil, santa: !santaOut });
       return;
     }
     const ph = (ts > 0 ? 0 : gallop) + (el.pair || 0) * 0.9 + (el.back ? 0.5 : 0) + (el.rudolph ? 0.3 : 0);
-    if (usePix) {
-      const fr = S.PIX_DEER[Math.floor(t * 8 + (el.pair || 0)) % S.PIX_DEER.length];
-      const pal = Object.assign({}, PAL16, { n: el.rudolph ? PAL16.R : PAL16.y });
-      if (el.back) for (const k in pal) pal[k] = mul(pal[k], 0.7);
-      R.pixels(o.x, o.fy - fr.length, fr, pal);
-    } else {
-      const breathe = idle * Math.sin(t * 2 + (el.pair || 0)) * 0.05;
-      deer(R, o.x, o.fy, 1, ph, { fly: Math.max(fly, ts > 0 ? 0 : 0.15), tilt: o.tilt + breathe, D, rudolph: el.rudolph, dim: el.back ? 0.68 : 1, sil: o.sil });
-    }
+    const breathe = idle * Math.sin(t * 2 + (el.pair || 0)) * 0.05;
+    deer(R, o.x, o.fy, 1, ph, { fly: Math.max(fly, ts > 0 ? 0 : 0.15), tilt: o.tilt + breathe, D, rudolph: el.rudolph, dim: el.back ? 0.68 : 1, sil: o.sil });
   };
   els.filter(o => o.el.back).forEach(drawEl);
   drawEl(els[0]);
   // traces: sleigh front -> each front deer's chest -> Rudolph
-  if (!usePix) {
-    const sl = els[0];
-    const pts = [deerPoint(sl.x, sl.fy, 1, sl.tilt, 18.6, -5.4)];
-    for (const o of els) if (o.el.kind === 'deer' && !o.el.back) pts.push(deerPoint(o.x, o.fy, 1, o.tilt, 5.6, -4.4));
-    R.polyline(pts, 0.3, mixc([0.35, 0.2, 0.1], [0.02, 0.02, 0.05], sl.sil));
-    if (!santaOut) {
-      const hand = deerPoint(sl.x, sl.fy, 1, sl.tilt, 15.4, -7.2);
-      const p1 = pts[1];
-      R.polyline([hand, [(hand[0] + p1[0]) / 2, (hand[1] + p1[1]) / 2 + 1.2], [p1[0] + 0.8, p1[1] - 1.2]], 0.16, [0.85, 0.7, 0.3]);
-    }
+  const sl = els[0];
+  const pts = [deerPoint(sl.x, sl.fy, 1, sl.tilt, 18.6, -5.4)];
+  for (const o of els) if (o.el.kind === 'deer' && !o.el.back) pts.push(deerPoint(o.x, o.fy, 1, o.tilt, 5.6, -4.4));
+  R.polyline(pts, 0.3, mixc([0.35, 0.2, 0.1], [0.02, 0.02, 0.05], sl.sil));
+  if (!santaOut) {
+    const hand = deerPoint(sl.x, sl.fy, 1, sl.tilt, 15.4, -7.2);
+    const p1 = pts[1];
+    R.polyline([hand, [(hand[0] + p1[0]) / 2, (hand[1] + p1[1]) / 2 + 1.2], [p1[0] + 0.8, p1[1] - 1.2]], 0.16, [0.85, 0.7, 0.3]);
   }
   els.filter(o => o.el.kind === 'deer' && !o.el.back).forEach(drawEl);
   // Rudolph's nose
   const rud = els[els.length - 1];
-  const nose = usePix ? [rud.x + 9, rud.fy - 5] : deerPoint(rud.x, rud.fy, 1, rud.tilt, 8.9, -6.4);
+  const nose = deerPoint(rud.x, rud.fy, 1, rud.tilt, 8.9, -6.4);
   if (f.noseGlow) {
     const fl = 0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.3);
     R.glow(nose[0], nose[1], lerp(0.6, 1.15, D) * fl, [1, 0.1, 0.05], lerp(0.5, 0.8, D));
@@ -334,7 +467,7 @@ function drawRaster(ctx, grid, t, L, e) {
   // falling snow
   const flakes = [];
   if (f.snow) {
-    const n = ansi ? 0 : Math.round(lerp(40, 260, D));
+    const n = Math.round(lerp(40, 260, D));
     for (let i = 0; i < n; i++) {
       const depth = hash(i * 13 + 5);
       const span = cam.W + 8, hh = cam.H + 4;
@@ -354,26 +487,6 @@ function drawRaster(ctx, grid, t, L, e) {
 
   // ---- glyph overlays ----
   const W = c => rgb(c[0] * 255, c[1] * 255, c[2] * 255);
-  if (ansi) {
-    // CP437 stars and snow
-    for (let i = 0; i < 60; i++) {
-      const span = cam.W * 1.3;
-      const x = cam.x0 + ((((hash(i * 3 + 1) * span - cam.x0 * 0.05) % span) + span) % span) - cam.W * 0.15;
-      const y = cam.y0 + Math.pow(hash(i * 3 + 2), 1.4) * (GROUND_Y - 10 - cam.y0);
-      const [gx, gy] = cam.cell(x, y);
-      if (gx < 0 || gy < 0 || gx >= grid.cols || gy >= grid.rows) continue;
-      if (grid.code[gy * grid.cols + gx] !== 0) continue;
-      const tw = h2(i, Math.floor(t * 2));
-      grid.over(gx, gy, tw < 0.1 ? '☼' : hash(i) < 0.4 ? '∙' : '·', hex(ANSI[hash(i * 5) < 0.3 ? 15 : 7]));
-    }
-    if (f.snow) for (let i = 0; i < 45; i++) {
-      const span = cam.W + 4, hh = cam.H;
-      const x = cam.x0 + ((((hash(i * 7 + 1) * 3000 - t * 4) % span) + span) % span);
-      const y = cam.y0 + ((((hash(i * 7 + 2) * 700 + t * 6) % hh) + hh) % hh);
-      const [gx, gy] = cam.cell(x, y);
-      grid.over(gx, gy, hash(i) < 0.3 ? '*' : '∙', hex(ANSI[15]));
-    }
-  }
   for (const [x, y, d] of flakes) {
     const [gx, gy] = cam.cell(x, y);
     if (gx < 0 || gy < 0 || gx >= grid.cols || gy >= grid.rows) continue;
@@ -399,7 +512,7 @@ function drawRaster(ctx, grid, t, L, e) {
     const [gx, gy] = cam.cell(x, y);
     grid.over(gx, gy, k > 0.6 ? '✦' : k > 0.3 ? '✧' : '·', W([1, 0.9 * k + 0.1, 0.5 * k]));
   }
-  if (e.year >= 2014 && !ansi) {
+  if (e.year >= 2014) {
     for (let i = 0; i < 10; i++) {
       const b = Math.sin(t * (0.8 + hash(i) * 1.5) + i * 2);
       if (b < 0.6) continue;
@@ -479,6 +592,7 @@ export const flightChapter = {
     lastL = L;
     grid.resize(L.cols, L.rows);
     if (e.kind === 'ascii') drawAscii(grid, t, L, e);
+    else if (e.kind === 'ansi') drawAnsi(ctx, grid, t, L, e);
     else drawRaster(ctx, grid, t, L, e);
   },
   hud(t, e) {
