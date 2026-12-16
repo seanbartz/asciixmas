@@ -169,7 +169,7 @@ export const SCENE = (() => {
   const end = X_STOP + 260;
   const nearEnd = X_STOP - 120;
   while (x < end) {
-    if (x > nearEnd && x < X_STOP + 58) { x = X_STOP + 58; continue; }
+    if (x > nearEnd && x < X_STOP + 40) { x = X_STOP + 40; continue; }
     const k = r();
     if (k < 0.55) { const h = makeHouse(r, x); near.push(h); x += h.w + 4 + r() * 10; }
     else if (k < 0.85) { const n = 1 + ((r() * 3) | 0); for (let i = 0; i < n; i++) { const t = makeTree(r, x); near.push(t); x += t.w * 0.8 + r() * 3; } x += 4 + r() * 6; }
@@ -183,6 +183,9 @@ export const SCENE = (() => {
     else { const t = makeTree(r, fx, 0.7, true); far.push(t); fx += t.w + r() * 4; }
   }
   // the landing house: a gable-front house like the rest, seen in perspective (see LAND)
+  // keep the street clear just past the landing house, so no neighbour's roof shows
+  // behind its ridge (dropped after the fact, so the random scenery elsewhere stays as it was)
+  for (let i = near.length - 1; i >= 0; i--) if (near[i].x >= X_STOP + 40 && near[i].x < X_STOP + 58) near.splice(i, 1);
   const landing = {
     type: 'house', landing: true, x: LAND.ax - LAND.w / 2, w: LAND.w, wallH: GROUND_Y - LAND.ridgeY - LAND.roofH, roofH: LAND.roofH,
     wall: [0.55, 0.17, 0.13], roof: [0.2, 0.17, 0.18], chimney: -1,
