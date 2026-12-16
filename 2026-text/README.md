@@ -20,9 +20,11 @@ character edition is in `../2026/`.
    | 2016–19 | + Greek, math, punctuation (`‾ ∩ ∪ ≈ ≡ Λ Δ Ω`), denser grid | 24-bit foreground + background | 60 fps | bloom |
    | 2020–26 | + finer steps (`˙ ∘ ∗ ∧`), shading within each material (moon craters, snow in shadow), soft `˙ · ∙` snow | 24-bit, shaded top-to-bottom within each cell | 60 fps | bloom |
 
-   They land on a roof and Santa goes down the chimney.
+   They land on a house seen from the corner, in perspective: its ridge runs away from us,
+   so the whole team stands along it, each one a little further off and smaller, and Santa
+   goes down the chimney.
 4. **Inside** — cookies, egg nog, four stockings, and a line from Clement Clarke Moore (1823).
-5. **The finale** — up the chimney and away past the moon.
+5. **The finale** — up the chimney, down the ridge and away past the moon.
 
 Every frame is a grid of character cells. From 1991 to 1995 the scene is drawn straight into
 80 columns, one character per cell, the way ANSI artists of the time drew with a brightness
