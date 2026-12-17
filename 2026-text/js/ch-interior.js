@@ -44,8 +44,9 @@ const inOpening = (x, y) => Math.abs(x) < FP.ox && y > openTop(x) && y < 0;
 const STOCK = [-10.5, -3.5, 3.5, 10.5];
 const HOOK_Y = FP.shelfBot;
 const TABLE = { x: -25.5, top: -8.2, rx: 4.6 };
-const PLATE = { x: -24.6, y: -8.45 };
-const GLASS = { x: -21.9, y: -8.35 };
+const PLATE = { x: -25.3, y: -8.45, rx: 2.95 };
+const GLASS = { x: -21.65, y: -8.35 };
+const CANDLE = { x: -28.9, y: -8.7 };   // a candle at the back of the table, so you can see what's on it
 const WIN = { x0: -35.5, x1: -21.5, y0: -31, y1: -12.5 };
 const TREE = { x: 29, base: -0.4, h: 28.5 };
 const RUG = { x: 0, y: 6.8, rx: 23, ry: 4.6 };
@@ -79,6 +80,7 @@ function setupLights(t) {
     { x: (WIN.x0 + WIN.x1) / 2, y: -22, ir2: 1 / 70, c: [0.1, 0.15, 0.3] },
     { x: -12.5, y: -20.5, ir2: 1 / 20, c: [0.35, 0.22, 0.1] },
     { x: 12.5, y: -20.5, ir2: 1 / 20, c: [0.35, 0.22, 0.1] },
+    { x: CANDLE.x, y: CANDLE.y - 4, ir2: 1 / 16, c: [0.55 * tw, 0.36 * tw, 0.15 * tw] },
   ];
 }
 // light buffer: one sample per character cell (2x4 raster px); the cell is the
@@ -230,7 +232,7 @@ function albedo(R, rr, gg, bb) {
           else if (j < 0.025) { cr = 0.18; cg = 0.15; cb = 0.14; }
           const n = h2(Math.floor(wx * 3), Math.floor(wy * 4)) * 0.05; cr += n; cg += n; cb += n;
         } else if (q2 < 1) {
-          mm = 0;
+          mm = MAT.CLOTH;
           const q = Math.sqrt(q2);
           if (q > 0.95) { const f = 0.75 + 0.25 * Math.sin(Math.atan2(ey, ex) * 90); cr = 0.72 * f; cg = 0.62 * f; cb = 0.42 * f; }
           else if (q > 0.81) {
@@ -347,7 +349,7 @@ function windowFrame(R) {
   curtains(R);
 }
 function curtains(R) {
-  const { w, x0, y0, ux, uy } = R, rr = R.r, gg = R.g, bb = R.b, m = ST.m;
+  const { w, x0, y0, ux, uy } = R, rr = R.r, gg = R.g, bb = R.b, m = ST.m, ma = R.m;
   const top = WIN.y0 - 3.2, bot = -9.5, tie = -19.5;
   const L = lightAt(-28.5, -20);
   for (const side of [-1, 1]) {
@@ -368,7 +370,7 @@ function curtains(R) {
         let cr = 0.5 * fold, cg = 0.05 * fold, cb = 0.08 * fold;
         if (Math.abs(wy - tie) < 0.45 && d < wd) { cr = 0.95; cg = 0.72; cb = 0.25; }
         rr[o] = cr * L[0]; gg[o] = cg * L[1]; bb[o] = cb * L[2];
-        m[o] = 0;
+        m[o] = 0; ma[o] = MAT.CLOTH;
       }
     }
   }
@@ -844,13 +846,101 @@ function presents(R) {
   }
 }
 
-// ---------- table, cookies, egg nog ----------
-function cookieDraw(R, x, y, r, L, flat = 0.38) {
-  ell(R, x, y + 0.08, r, r * flat + 0.08, mulc([0.5, 0.3, 0.12], L));
-  ell(R, x, y, r, r * flat, mulc([0.86, 0.58, 0.28], L));
-  for (const [a, b] of [[-0.45, -0.05], [0.2, 0.08], [0.55, -0.1], [-0.05, -0.15]])
-    R.circle(x + a * r, y + b * r, 0.12 * r + 0.05, mulc([0.25, 0.11, 0.05], L));
+// ---------- table, frosted cookies, egg nog ----------
+// Four iced Christmas cookies: an iced round with sprinkles, a gingerbread man, a tree and a
+// star. Shapes are signed distances in unit-radius coordinates (y down).
+const sdCircle = (x, y, cx, cy, r) => Math.hypot(x - cx, y - cy) - r;
+function sdCap(x, y, ax, ay, bx, by, r) {
+  const px = x - ax, py = y - ay, ex = bx - ax, ey = by - ay;
+  const h = cl((px * ex + py * ey) / (ex * ex + ey * ey));
+  return Math.hypot(px - ex * h, py - ey * h) - r;
 }
+function sdStar5(x, y, r, rf) {   // point up
+  const k1x = 0.809016994375, k1y = -0.587785252292, k2x = -k1x, k2y = k1y;
+  let px = Math.abs(x), py = -y;
+  let d = Math.max(k1x * px + k1y * py, 0); px -= 2 * d * k1x; py -= 2 * d * k1y;
+  d = Math.max(k2x * px + k2y * py, 0); px -= 2 * d * k2x; py -= 2 * d * k2y;
+  px = Math.abs(px); py -= r;
+  const bax = rf * -k1y, bay = rf * k1x - 1;
+  const h = Math.max(0, Math.min(r, (px * bax + py * bay) / (bax * bax + bay * bay)));
+  return Math.hypot(px - bax * h, py - bay * h) * Math.sign(py * bax - px * bay);
+}
+function sdTri(x, y, qx, qy) {     // apex at the origin, base at y = qy (below)
+  const px = Math.abs(x), py = y;
+  const t = cl((px * qx + py * qy) / (qx * qx + qy * qy));
+  const ax = px - qx * t, ay = py - qy * t;
+  const bx = px - qx * cl(px / qx), by = py - qy;
+  const da = ax * ax + ay * ay, db = bx * bx + by * by;
+  const sa = -(px * qy - py * qx), sb = -(py - qy);
+  const dd = Math.min(da, db), sg = Math.min(sa, sb);
+  return -Math.sqrt(dd) * Math.sign(sg);
+}
+const COOKIES = [
+  { // iced round, red and green sprinkles
+    dough: [0.93, 0.72, 0.42], icing: [0.98, 0.97, 0.95], inset: 0.2,
+    sd: (x, y) => Math.hypot(x, y) - (0.94 + 0.05 * Math.cos(Math.atan2(y, x) * 9)),
+    dots: [[-0.35, -0.3, 0], [0.3, -0.42, 1], [0.05, 0.05, 0], [-0.42, 0.25, 1], [0.42, 0.2, 0], [0.1, 0.5, 1], [-0.05, -0.62, 0]],
+    dc: [[0.95, 0.1, 0.14], [0.1, 0.65, 0.25]], dr: 0.09,
+  },
+  { // gingerbread man, white piping, red buttons
+    dough: [0.78, 0.45, 0.2], icing: null, pipe: [1, 0.98, 0.95],
+    sd: (x, y) => Math.min(sdCircle(x, y, 0, -0.6, 0.36), sdCap(x, y, 0, -0.2, 0, 0.22, 0.4),
+      sdCap(x, y, -0.78, -0.18, 0.78, -0.18, 0.2), sdCap(x, y, -0.06, 0.25, -0.5, 0.9, 0.22), sdCap(x, y, 0.06, 0.25, 0.5, 0.9, 0.22)),
+    dots: [[-0.13, -0.66, 2], [0.13, -0.66, 2], [0, -0.18, 1], [0, 0.12, 1]],
+    dc: [[0.95, 0.12, 0.15], [0.95, 0.12, 0.15], [1, 1, 1]], dr: 0.08,
+  },
+  { // tree, green icing, red and gold ornaments
+    dough: [0.93, 0.72, 0.42], icing: [0.2, 0.68, 0.28], inset: 0.14,
+    sd: (x, y) => Math.min(sdTri(x, y + 1.0, 0.88, 1.65) - 0.06, Math.max(Math.abs(x) - 0.22, Math.abs(y - 0.8) - 0.2)),
+    dots: [[0, -0.55, 1], [-0.28, -0.05, 0], [0.22, -0.2, 2], [0.4, 0.35, 0], [-0.45, 0.42, 1], [0.02, 0.28, 2]],
+    dc: [[0.95, 0.12, 0.15], [1.0, 0.85, 0.3], [0.97, 0.97, 1]], dr: 0.1,
+  },
+  { // star, yellow icing, silver dragées
+    dough: [0.93, 0.72, 0.42], icing: [1.0, 0.85, 0.28], inset: 0.13,
+    sd: (x, y) => sdStar5(x, y + 0.06, 0.98, 0.52) - 0.05,
+    dots: [[0, -0.5, 0], [-0.35, -0.08, 0], [0.35, -0.08, 0], [0, 0.18, 0]],
+    dc: [[0.97, 0.97, 1]], dr: 0.08,
+  },
+];
+// where the bites go, around the edge (angles, unit circle), in the order they're taken
+const BITES = [Math.PI * 0.95, Math.PI * 0.7, Math.PI * 1.2];
+function biteSd(x, y, n, r) {
+  let d = 1e9;
+  for (let i = 0; i < n; i++) {
+    const a = BITES[i], bx = Math.cos(a) * 1.02, by = Math.sin(a) * 1.02;
+    // a mouthful: one big round bite with two smaller tooth scallops
+    const tx = -Math.sin(a) * 0.36, ty = Math.cos(a) * 0.36;
+    d = Math.min(d, sdCircle(x, y, bx, by, 0.5 * r), sdCircle(x, y, bx * 0.85 + tx, by * 0.85 + ty, 0.26 * r), sdCircle(x, y, bx * 0.85 - tx, by * 0.85 - ty, 0.26 * r));
+  }
+  return d;
+}
+// a frosted cookie of unit shape at (x, y), radius r, squashed to `flat` (1 = face on);
+// bites: 0..3 taken out of it; rot: radians
+function cookieDraw(R, x, y, r, L, flat = 0.5, kind = 0, bites = 0, rot = 0, rim = 0) {
+  const C = COOKIES[kind];
+  R.push(); R.translate(x, y); if (rot) R.rotate(rot); R.scale(r, r * flat);
+  const cut = bites ? (d, lx, ly) => Math.max(d, -biteSd(lx, ly, bites, 1)) : d => d;
+  const sd = (lx, ly) => cut(C.sd(lx, ly), lx, ly);
+  const dough = mulc(C.dough, L);
+  // a dark rim keeps the shape apart from whatever is behind it (his beard, the plate)
+  if (rim) R.shape(-1.1 - rim, -1.1 - rim, 1.1 + rim, 1.1 + rim, (lx, ly) => sd(lx, ly) - rim, [0.12, 0.05, 0.03]);
+  if (flat < 0.9) {   // seen from above: the cookie's thickness shows below its face
+    R.push(); R.translate(0, 0.22 / flat);
+    R.shape(-1.1, -1.1, 1.1, 1.1, sd, mulc(C.dough, mulc([0.62, 0.55, 0.5], L)));
+    R.pop();
+  }
+  R.shape(-1.1, -1.1, 1.1, 1.1, sd, dough);
+  if (C.icing) R.shape(-1.1, -1.1, 1.1, 1.1, (lx, ly) => sd(lx, ly) + C.inset, mulc(C.icing, L));
+  if (C.pipe) R.shape(-1.1, -1.1, 1.1, 1.1, (lx, ly) => { const d = sd(lx, ly); return Math.max(Math.abs(d + 0.14) - 0.07, d + 0.05); }, mulc(C.pipe, L));
+  for (const [dx, dy, ci] of C.dots) {
+    if (sd(dx, dy) > -C.dr * 1.2) continue;   // bitten off
+    R.circle(dx, dy, C.dr, mulc(C.dc[ci % C.dc.length], L));
+  }
+  R.pop();
+}
+// on the plate, left to right (Santa stands to the right and eats from his side)
+const PLATE_COOKIES = [[-1.75, -0.95, 3], [-0.6, -1.05, 2], [0.58, -0.92, 1], [1.72, -1.02, 0]];   // propped up, fanned out
+const cookieSpot = i => [PLATE.x + PLATE_COOKIES[i][0], PLATE.y + PLATE_COOKIES[i][1]];
 function glassDraw(R, x, yb, level, L, ang = 0) {
   R.push(); R.translate(x, yb); R.rotate(ang);
   R.rect(-0.95, -3.1, 1.9, 3.2, mulc([0.3, 0.36, 0.45], L), 0.75, 0.3);
@@ -869,7 +959,7 @@ function tableStatic(R) {
   const L = lightAt(TABLE.x, -6);
   const wood = mulc([0.36, 0.18, 0.08], L), woodD = mulc([0.2, 0.1, 0.05], L), woodL = mulc([0.55, 0.3, 0.14], L);
   ell(R, TABLE.x, 0.5, 4.2, 0.7, [0, 0, 0], 0.35);
-  R.mat = MAT.WOOD;
+  // (left unmarked, so it isn't dimmed with the floorboards: it should stand out)
   R.capsule(TABLE.x - 3.2, 0.3, TABLE.x + 3.2, 0.3, 0.7, woodD);
   R.rect(TABLE.x - 0.55, TABLE.top + 0.5, 1.1, -TABLE.top, wood);
   ell(R, TABLE.x, -3.5, 0.9, 1.1, wood);
@@ -879,17 +969,30 @@ function tableStatic(R) {
   R.mat = 0;
   // lace doily
   ell(R, TABLE.x, TABLE.top - 0.05, 3.3, 0.6, mulc([0.95, 0.93, 0.88], L), 0.7);
-  // plate + cookie stack
-  ell(R, PLATE.x, PLATE.y + 0.15, 2.0, 0.5, mulc([0.75, 0.78, 0.85], L));
-  ell(R, PLATE.x, PLATE.y + 0.05, 1.95, 0.45, mulc([0.97, 0.97, 1], L));
-  ell(R, PLATE.x, PLATE.y + 0.05, 1.5, 0.3, mulc([0.85, 0.88, 0.95], L));
+  // candlestick (behind the plate)
+  R.rect(CANDLE.x - 0.75, CANDLE.y - 0.35, 1.5, 0.4, mulc([0.9, 0.7, 0.3], L), 1, 0.15);
+  R.rect(CANDLE.x - 0.25, CANDLE.y - 1.0, 0.5, 0.7, mulc([0.9, 0.7, 0.3], L));
+  R.rect(CANDLE.x - 0.42, CANDLE.y - 3.6, 0.84, 2.7, mulc([0.85, 0.12, 0.14], L), 1, 0.12);
+  // plate with a red rim
+  ell(R, PLATE.x, PLATE.y + 0.15, PLATE.rx, 0.6, mulc([0.7, 0.72, 0.8], L));
+  ell(R, PLATE.x, PLATE.y + 0.05, PLATE.rx - 0.05, 0.55, mulc([0.8, 0.1, 0.12], L));
+  ell(R, PLATE.x, PLATE.y + 0.05, PLATE.rx - 0.35, 0.42, mulc([0.97, 0.97, 1], L));
+}
+function tableCandle(R, t) {
+  const fl = 0.85 + 0.15 * Math.sin(t * 12.3) + 0.08 * Math.sin(t * 25.1);
+  const sway = Math.sin(t * 2.9) * 0.06;
+  ell(R, CANDLE.x + sway, CANDLE.y - 4.15, 0.26, 0.55 * fl, [1.6, 1.1, 0.5]);
+  ell(R, CANDLE.x + sway, CANDLE.y - 4.0, 0.13, 0.25, [2, 1.8, 1.4]);
+  R.glow(CANDLE.x, CANDLE.y - 4.1, 1.1, [1.0, 0.6, 0.25], 0.5 * fl);
 }
 function tableDynamic(R, st) {
   const L = lightAt(TABLE.x, -6);
-  for (let i = 0; i < st.cookies; i++) cookieDraw(R, PLATE.x + (i % 2 ? 0.12 : -0.1), PLATE.y - 0.25 - i * 0.42, 1.12, L);
-  // crumbs left on the plate
-  if (st.cookies < 4) for (let i = 0; i < 4 + (4 - st.cookies) * 2; i++)
-    R.circle(PLATE.x + (h1(i + 40) - 0.5) * 2.8, PLATE.y + (h1(i + 50) - 0.5) * 0.5, 0.1, mulc([0.8, 0.55, 0.25], L));
+  // crumbs and stray sprinkles left on the plate
+  if (st.cookies < 4) for (let i = 0; i < 4 + (4 - st.cookies) * 3; i++) {
+    const c = i % 4 === 1 ? [0.95, 0.15, 0.18] : i % 4 === 3 ? [0.15, 0.7, 0.3] : [0.85, 0.6, 0.3];
+    R.circle(PLATE.x + (h1(i + 40) - 0.5) * 3.4, PLATE.y + (h1(i + 50) - 0.5) * 0.55, 0.1, mulc(c, L));
+  }
+  for (let i = 0; i < st.cookies; i++) { const [x, y] = cookieSpot(i); cookieDraw(R, x, y, 0.92, L, 0.85, PLATE_COOKIES[i][2], 0, (i - 1.5) * 0.12, 0.1); }
   if (st.glassOnTable) glassDraw(R, GLASS.x, GLASS.y + 0.3, st.glassLevel, L);
 }
 
@@ -901,7 +1004,7 @@ function santaState(t) {
   // props state
   if (t >= T.table) {
     const k = Math.floor((t - T.table) / T.cookie), u = (t - T.table) - k * T.cookie;
-    S.cookies = t >= T.nog ? 0 : Math.max(0, 4 - k - (u > 0.35 ? 1 : 0));
+    S.cookies = t >= T.nog ? 0 : Math.max(0, 4 - k - (u > CK.grab ? 1 : 0));
   }
   if (t >= T.nog) {
     const u = t - T.nog;
@@ -932,43 +1035,60 @@ function santaState(t) {
     const u = (t - T.out0) / (T.out1 - T.out0);
     S.x = 0; S.fy = 4.6 * ss(0, 1, u);
     S.inFire = S.fy < 1.4;
-    Object.assign(p, { face: 'front', crouch: 1 - ss(0.4, 0.85, u), walk: S.fy * 1.6, armL: 0.5, armR: 0.5 });
+    Object.assign(p, { face: 'front', crouch: 1 - ss(0.4, 0.85, u), walk: S.fy * 1.6, stride: bump(u, 0.05, 1.05), armL: 0.5, armR: 0.5 });
   } else if (t < T.brush1) { // brushes himself off
     const u = t - T.out1;
     S.x = 0; S.fy = 4.6;
     const s = S0 * (1 + 0.012 * S.fy);
-    const ph = u * 2.6;
-    const strokeL = fract(ph), strokeR = fract(ph + 0.5);
-    const tgt = (side, st) => [S.x + side * (3.6 + st * 1.2) * s, S.fy - (13 - st * 5.5) * s];
+    // brisk alternating strokes down the front of the coat; he twists a little into each one
+    const ph = u * 2.6 * Math.PI * 2;
+    const strokeL = 0.5 - 0.5 * Math.cos(ph), strokeR = 0.5 - 0.5 * Math.cos(ph + Math.PI);
+    const tgt = (side, st) => [S.x + side * (3.4 + st * 1.4) * s, S.fy - (13.2 - st * 5.8) * s];
     p.reachL = tgt(-1, strokeL); p.reachR = tgt(1, strokeR);
-    Object.assign(p, { face: 'front', look: Math.sin(u * 3) * 0.6, smile: 0.3 });
-    if (u > 1.25) { p.reachL = null; p.reachR = null; p.armL = 0.3; p.armR = 0.3; p.twinkle = bump(u, 1.25, 1.6); p.smile = 1; }
+    Object.assign(p, { face: 'front', look: Math.sin(u * 3) * 0.6, smile: 0.3, tilt: 0.05 * Math.sin(ph), belly: 0.25 * Math.sin(ph * 2) });
+    if (u > 1.25) { p.reachL = null; p.reachR = null; p.armL = 0.3; p.armR = 0.3; p.twinkle = bump(u, 1.25, 1.6); p.smile = 1; p.tilt = 0; p.belly = 0; }
   } else if (t < T.table) { // walk to the table
     const u = ss(T.brush1, T.table, t);
     S.x = lerp(0, SANTA_TABLE_X, u); S.fy = lerp(4.6, 2.6, u);
-    Object.assign(p, { face: 'left', walk: walkPhase(-S.x) });
-  } else if (t < T.nog) { // cookies
-    const k = Math.floor((t - T.table) / T.cookie), u = (t - T.table) - k * T.cookie;
+    Object.assign(p, { face: 'left', walk: walkPhase(-S.x), stride: ss(0, 0.12, u) * (1 - ss(0.88, 1, u)) });
+  } else if (t < T.nog) { // cookies: pick one up, look at it, three bites, chew
+    const k = Math.min(3, Math.floor((t - T.table) / T.cookie)), u = (t - T.table) - k * T.cookie;
     S.x = SANTA_TABLE_X; S.fy = 2.6;
     const s = S0 * (1 + 0.012 * S.fy);
-    const dir = -1;
-    const cookieTop = [PLATE.x, PLATE.y - 0.25 - (3 - k) * 0.42];
-    const mouthHand = [S.x - 2.0 * s, S.fy - 14.9 * s];
-    const r0 = rest(S.x, S.fy, s, dir);
-    let hand, held = false, bite = 0;
-    if (u < 0.35) hand = mix2(r0, [cookieTop[0] + 0.4, cookieTop[1] + 0.6], ss(0, 0.33, u));
-    else if (u < 0.6) { hand = mix2([cookieTop[0] + 0.4, cookieTop[1] + 0.6], mouthHand, ss(0.35, 0.6, u)); held = true; }
-    else if (u < 1.05) { hand = [mouthHand[0] + Math.sin(u * 25) * 0.1, mouthHand[1]]; held = true; bite = ss(0.6, 1.05, u); }
-    else hand = mix2(mouthHand, r0, ss(1.05, 1.3, u));
+    const spot = cookieSpot(3 - k), kind = PLATE_COOKIES[3 - k][2];
+    // hand positions (world): over the cookie, at the cookie, and holding it up in front of his mouth
+    const toW = (lx, ly) => [S.x - lx * s, S.fy + ly * s];
+    const grab = [spot[0] + 0.25, spot[1] + 0.35];
+    const admire = toW(4.4, -14.0), atMouth = toW(2.9, -14.6), out = toW(3.6, -14.4);
+    const r0 = rest(S.x, S.fy, s, -1);
+    const b = bitesAt(u);
+    let hand, held = false;
+    if (u < CK.grab - 0.06) hand = arc(r0, [grab[0], grab[1] - 0.6], ss(0, CK.grab - 0.06, u), 1.2);
+    else if (u < CK.grab + 0.06) hand = mix2([grab[0], grab[1] - 0.6], grab, bump(u, CK.grab - 0.06, CK.grab + 0.14) * 1.4);
+    else if (u < CK.lift) { hand = arc(grab, admire, ss(CK.grab + 0.06, CK.lift, u), 1.5); held = true; }
+    else if (u < CK.bite[0] - 0.1) { hand = mix2(admire, out, ss(CK.lift + 0.05, CK.bite[0] - 0.1, u)); held = true; }
+    else if (u < CK.done) {
+      // in to bite, out to chew
+      let inn = 0;
+      for (const bt of CK.bite) inn = Math.max(inn, bump(u, bt - 0.1, bt + 0.07));
+      hand = mix2(out, atMouth, inn); held = true;
+    } else hand = arc(out, r0, ss(CK.done, T.cookie - 0.05, u), 0.6);
     p.reachR = hand;
-    if (held && bite < 0.97) {
-      const r = 1.05 * Math.sqrt(1 - bite);
-      p.holdR = (R, hx, hy) => cookieDraw(R, hx + 0.35, hy - 0.8, r, LCUR, 0.95);
+    if (held && b < 3) {
+      const wob = Math.sin(u * 9) * 0.06;
+      p.holdR = (R, hx, hy) => cookieDraw(R, hx + 0.6, hy - 1.1, 1.45, HELD_L, 0.97, kind, b, wob, 0.12);
     }
-    p.lean = u < 0.6 ? 0.32 * bump(u, -0.05, 0.62) : 0;
-    p.mouth = u > 0.5 && u < 1.12 ? 0.25 + 0.3 * Math.max(0, Math.sin(u * 30)) : 0;
+    // leans in to reach the plate, and toward each bite
+    let lean = 0.34 * bump(u, 0, CK.grab + 0.25);
+    for (const bt of CK.bite) lean += 0.08 * bump(u, bt - 0.12, bt + 0.08);
+    p.lean = lean;
+    p.mouth = chewMouth(u);
+    p.nod = 0.25 * chewMouth(u, true);
+    p.look = 0;
     p.face = 'left';
-    p.twinkle = k === 3 ? bump(u, 1.0, 1.3) : 0;
+    p.smile = 0.8;
+    p.twinkle = u > CK.lift - 0.1 && u < CK.bite[0] - 0.1 ? bump(u, CK.lift - 0.1, CK.bite[0] - 0.1) : k === 3 ? bump(u, CK.done, T.cookie) : 0;
+    p.belly = k === 3 ? 0.6 * Math.exp(-6 * Math.max(0, u - CK.done)) * Math.sin(Math.max(0, u - CK.done) * 24) : 0;
   } else if (t < T.mmm) { // egg nog
     const u = t - T.nog;
     S.x = SANTA_TABLE_X; S.fy = 2.6;
@@ -1003,7 +1123,7 @@ function santaState(t) {
   } else if (t < T.stock) { // turn toward the mantel
     const u = ss(T.turn, T.stock, t);
     S.x = SANTA_TABLE_X; S.fy = lerp(2.6, 1.0, u);
-    Object.assign(p, { face: 'right', walk: (S.fy - 2.6) * 2 });
+    Object.assign(p, { face: 'right', walk: (S.fy - 2.6) * 2, stride: bump(u, -0.1, 1.1) });
   } else if (t < T.center) { // fill the stockings
     const k = Math.min(3, Math.floor((t - T.stock) / T.stockDur)), u = (t - T.stock) - k * T.stockDur;
     S.fy = 1.0;
@@ -1012,7 +1132,7 @@ function santaState(t) {
     const mv = ss(1.45, 1.98, u);
     S.x = lerp(x0, x1, mv);
     p.face = 'right';
-    if (mv > 0 && mv < 1 && k < 3) p.walk = walkPhase(S.x - x0);
+    if (k < 3) { p.walk = walkPhase(S.x - x0); p.stride = ss(0, 0.2, mv) * (1 - ss(0.8, 1, mv)); }
     const r0 = rest(S.x, S.fy, s, 1);
     const sackT = [S.x - 2.8 * s, S.fy - 18.8 * s];
     const above = [STOCK[k] - 0.2, HOOK_Y - 2.2];
@@ -1031,7 +1151,7 @@ function santaState(t) {
     const u = ss(T.center, T.speech - 0.2, t);
     S.x = lerp(standX(3), 0, u); S.fy = lerp(1.0, 5.0, u);
     p.face = 'front';
-    p.walk = u < 1 ? (S.fy - 1) * 1.7 : null;
+    p.walk = (S.fy - 1) * 1.7; p.stride = ss(0, 0.12, u) * (1 - ss(0.85, 1, u));
   } else if (t < T.ho) { // "Happy Christmas to all..."
     const u = t - T.speech;
     S.x = 0; S.fy = 5.0;
@@ -1069,7 +1189,7 @@ function santaState(t) {
     const u = ss(T.back, T.rise, t);
     S.x = 0; S.fy = lerp(5.0, 0, u);
     S.inFire = S.fy < 1.4;
-    Object.assign(p, { face: 'front', fingerNose: 1, crouch: ss(T.back + 0.15, T.back + 0.75, t), walk: -S.fy * 1.4, armL: 0.25, smile: 1 });
+    Object.assign(p, { face: 'front', fingerNose: 1, crouch: ss(T.back + 0.15, T.back + 0.75, t), walk: -S.fy * 1.4, stride: 1 - ss(0.7, 1, u), armL: 0.25, smile: 1 });
   } else { // up the chimney
     const u = (t - T.rise) / (T.gone - T.rise);
     S.x = 0; S.fy = -34 * u * u; S.inFire = true;
@@ -1078,7 +1198,70 @@ function santaState(t) {
   return S;
 }
 const mix2 = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+
+// ---------- pose blending ----------
+// santaState is written beat by beat; where one beat hands over to the next, his hands and
+// body would snap to the new pose. For a moment after each hand-over, ease from where the
+// last beat left him: [time, blend seconds].
+const BLENDS = [[T.land, 0.2], [T.out0, 0.25], [T.out1, 0.3], [T.out1 + 1.25, 0.35], [T.brush1, 0.35], [T.table, 0.3],
+  [T.nog, 0.25], [T.mmm, 0.3], [T.turn, 0.35], [T.stock, 0.3], [T.center, 0.4], [T.speech, 0.35], [T.ho, 0.2],
+  [T.nose, 0.35], [T.back, 0.3], [T.rise, 0.25]];
+const POSE_DEF = { crouch: 0, lean: 0, tilt: 0, nod: 0, belly: 0, mouth: 0, look: 0, brow: 0, twinkle: 0, smile: 0.6 };
+// a pose drawn into nothing, just for where its hands end up
+const NOWHERE = new Proxy({ M: [1, 0, 0, 1, 0, 0], stack: [] }, {
+  get(o, k) {
+    if (k in o) return o[k];
+    if (k === 'push') return () => o.stack.push(o.M.slice());
+    if (k === 'pop') return () => { o.M = o.stack.pop(); };
+    return () => {};
+  },
+});
+// each hand relative to its shoulder (so a hand stays put while he turns from front to side)
+function shoulderOf(S, isR) {
+  const p = S.pose, s = santaScale(S.fy), side = p.face === 'left' || p.face === 'right', flip = p.face === 'left' ? -1 : 1;
+  const oy = (p.crouch || 0) * 6;
+  const [lx, ly] = side ? (isR ? [0.9, -13.7] : [-0.1, -13.9]) : (isR ? [4.1, -13.5] : [-4.1, -13.5]);
+  return [S.x + lx * s * (side ? flip : 1), S.fy + (ly + oy) * s];
+}
+function handsOf(S) {
+  const a = drawSanta(NOWHERE, S.x, S.fy, santaScale(S.fy), Object.assign({}, S.pose, { fingerNose: 0, holdL: null, holdR: null }));
+  const sL = shoulderOf(S, false), sR = shoulderOf(S, true);
+  return [[a.handL[0] - sL[0], a.handL[1] - sL[1]], [a.handR[0] - sR[0], a.handR[1] - sR[1]]];
+}
+function santaPose(t) {
+  const S = santaState(t);
+  if (!S.vis) return S;
+  for (const [tb, d] of BLENDS) {
+    if (t <= tb || t >= tb + d) continue;
+    const P = santaState(tb - 1e-3);
+    if (!P.vis) break;
+    const w = ss(tb, tb + d, t), p = S.pose;
+    const a = handsOf(P), b = handsOf(S);
+    for (const k in POSE_DEF) p[k] = lerp(P.pose[k] ?? POSE_DEF[k], p[k] ?? POSE_DEF[k], w);
+    const sL = shoulderOf(S, false), sR = shoulderOf(S, true);
+    p.reachL = [sL[0] + lerp(a[0][0], b[0][0], w), sL[1] + lerp(a[0][1], b[0][1], w)];
+    p.reachR = [sR[0] + lerp(a[1][0], b[1][0], w), sR[1] + lerp(a[1][1], b[1][1], w)];
+    break;
+  }
+  return S;
+}
+// from a to b along an arc that rises by `h` in the middle (hands move in arcs, not straight lines)
+const arc = (a, b, u, h = 1) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - h * Math.sin(Math.PI * u)];
+// one cookie's timing (seconds into its T.cookie slot)
+const CK = { grab: 0.3, lift: 0.52, bite: [0.68, 0.86, 1.04], done: 1.1 };
+const bitesAt = u => CK.bite.reduce((n, bt) => n + (u >= bt ? 1 : 0), 0);
+// mouth: opens wide just before each bite, chomps shut on it, then chews
+function chewMouth(u, nodOnly = false) {
+  let m = 0, nod = 0;
+  for (const bt of CK.bite) {
+    m = Math.max(m, 0.75 * bump(u, bt - 0.12, bt));
+    const d = u - bt;
+    if (d > 0 && d < 0.5) { const c = Math.max(0, Math.sin(d * 34)) * (1 - d / 0.5); m = Math.max(m, 0.3 * c); nod = Math.max(nod, c); }
+  }
+  return nodOnly ? nod : m;
+}
 let LCUR = [1, 1, 1];
+const HELD_L = [1.0, 0.94, 0.84];   // the cookie in his hand catches the candlelight
 
 function santaScale(fy) { return S0 * (1 + 0.012 * Math.max(0, fy)); }
 function santaTint(S) {
@@ -1092,7 +1275,48 @@ function drawSantaNow(R, S) {
   const tint = santaTint(S);
   LCUR = tint;
   if (!S.inFire) ell(R, S.x, S.fy + 0.1, 5.5 * s, 0.9 * s, [0, 0, 0], 0.35);
-  return drawSanta(R, S.x, S.fy, s, Object.assign({ tint }, S.pose));
+  return outlined(R, S.x - 11 * s, S.fy - 26 * s, S.x + 11 * s, S.fy + 1.5 * s,
+    () => drawSanta(R, S.x, S.fy, s, Object.assign({ tint }, S.pose)));
+}
+
+// ---------- outlines ----------
+// Text art reads best when a figure is set apart from its background: draw fn, then darken a
+// ring about one character wide around whatever it drew, so the busy bricks and floorboards
+// behind it turn into blank space and its silhouette comes out drawn with edge characters.
+const OL = { n: 0, r: null, g: null, b: null, mk: null, tmp: null };
+function outlined(R, x0, y0, x1, y1, fn, k = 0.18) {
+  const [ax, bx, ay, by] = span(R, x0, y0, x1, y1);
+  if (ax > bx || ay > by) return fn();
+  const w = bx - ax + 1, h = by - ay + 1, n = w * h;
+  if (OL.n < n) { OL.n = n; OL.r = new Float32Array(n); OL.g = new Float32Array(n); OL.b = new Float32Array(n); OL.mk = new Uint8Array(n); OL.tmp = new Uint8Array(n); }
+  const W = R.w, rr = R.r, gg = R.g, bb = R.b, ma = R.m, { r: sr, g: sg, b: sb, mk, tmp } = OL;
+  for (let y = 0; y < h; y++) { const o = (ay + y) * W + ax, q = y * w; for (let x = 0; x < w; x++) { sr[q + x] = rr[o + x]; sg[q + x] = gg[o + x]; sb[q + x] = bb[o + x]; } }
+  const res = fn();
+  for (let y = 0; y < h; y++) {
+    const o = (ay + y) * W + ax, q = y * w;
+    for (let x = 0; x < w; x++) mk[q + x] = Math.abs(rr[o + x] - sr[q + x]) + Math.abs(gg[o + x] - sg[q + x]) + Math.abs(bb[o + x] - sb[q + x]) > 0.02 ? 1 : 0;
+  }
+  // grow the mask by ~1 cell (2 px across, 3 of the cell's 4 px down), then darken the ring
+  const RX = 2, RY = 3;
+  for (let y = 0; y < h; y++) {
+    const q = y * w;
+    for (let x = 0; x < w; x++) {
+      let v = 0;
+      for (let d = Math.max(0, x - RX); d <= Math.min(w - 1, x + RX) && !v; d++) v = mk[q + d];
+      tmp[q + x] = v;
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    const o = (ay + y) * W + ax, q = y * w;
+    for (let x = 0; x < w; x++) {
+      if (mk[q + x]) continue;
+      let v = 0;
+      for (let d = Math.max(0, y - RY); d <= Math.min(h - 1, y + RY) && !v; d++) v = tmp[d * w + x];
+      if (!v) continue;
+      rr[o + x] *= k; gg[o + x] *= k; bb[o + x] *= k; ma[o + x] = 0;
+    }
+  }
+  return res;
 }
 
 // ---------- particles ----------
@@ -1144,10 +1368,12 @@ function brushDust(R, t, S) {
 function crumbs(R, t) {
   if (t < T.table) return;
   const s = santaScale(2.6);
-  const mx = SANTA_TABLE_X - 2.5 * s, my = 2.6 - 15.4 * s;
+  // where the cookie meets his mouth
+  const mx = SANTA_TABLE_X - 3.4 * s, my = 2.6 - 15.4 * s;
   const L = lightAt(mx, -4);
   for (let k = 0; k < 4; k++) for (let i = 0; i < 9; i++) {
-    const ts = T.table + k * T.cookie + 0.62 + h1(k * 9 + i) * 0.42;
+    const C = COOKIES[PLATE_COOKIES[3 - k][2]];
+    const ts = T.table + k * T.cookie + CK.bite[i % 3] + h1(k * 9 + i) * 0.06;
     const age = t - ts;
     if (age < 0) continue;
     const vx = -0.5 - 2.5 * h1(k * 9 + i + 0.5), vy = -1.5 - 2 * h1(k * 9 + i + 0.7);
@@ -1157,17 +1383,18 @@ function crumbs(R, t) {
     const tl = (-vy + Math.sqrt(vy * vy + 2 * g * (floorY - my))) / g;
     const a = Math.min(age, tl);
     const x = mx + vx * a, y = my + vy * a + 0.5 * g * a * a;
-    R.rect(x - 0.12, y - 0.1, 0.24 + 0.12 * h1(i), 0.2, mulc([0.85, 0.58, 0.28], L));
+    const col = i % 3 === 1 && C.icing ? C.icing : i % 3 === 2 ? C.dc[i % C.dc.length] : C.dough;
+    R.rect(x - 0.12, y - 0.1, 0.24 + 0.12 * h1(i), 0.2, mulc(col, L));
   }
 }
 
 // ---------- camera ----------
 // [t, cx, cy, zoom]
-const CAM_L = [[0, 0, -12.8, 1.0], [2.2, 0, -12.8, 1.0], [3.3, 0, -12.5, 1.22], [7.4, 0, -12.5, 1.22], [9.6, -13, -10.8, 1.28],
-  [19.0, -13, -10.8, 1.28], [20.2, -3, -11, 1.26], [26.9, -3, -11, 1.26], [28.6, 0, -13, 1.04], [37.0, 0, -13, 1.04],
+const CAM_L = [[0, 0, -12.8, 1.0], [2.2, 0, -12.8, 1.0], [3.3, 0, -12.5, 1.22], [7.4, 0, -12.5, 1.22], [9.4, -15, -10.6, 1.4],
+  [10.2, -21, -11.6, 2.0], [15.2, -21, -11.6, 2.0], [17.4, -15, -10.8, 1.4], [19.0, -13, -10.8, 1.3], [20.2, -3, -11, 1.26], [26.9, -3, -11, 1.26], [28.6, 0, -13, 1.04], [37.0, 0, -13, 1.04],
   [37.65, 0, -11.5, 1.5], [38.5, 0, -11.5, 1.5], [39.5, 0, -14.5, 1.12], [42.6, 0, -15, 1.08]];
 const CAM_P = [[0, 3, -16, 1.45], [2.2, 1, -16, 1.5], [3.3, 0, -16, 1.72], [7.4, 0, -16, 1.72], [9.6, -18, -14, 1.85],
-  [19.0, -18, -14, 1.85], [19.9, -13.6, -15.5, 1.72], [21.05, -13.6, -15.5, 1.72], [21.6, -6.6, -15.5, 1.72],
+  [10.2, -20.5, -12.5, 2.4], [15.2, -20.5, -12.5, 2.4], [17.0, -18, -14, 1.85], [19.0, -18, -14, 1.85], [19.9, -13.6, -15.5, 1.72], [21.05, -13.6, -15.5, 1.72], [21.6, -6.6, -15.5, 1.72],
   [23.05, -6.6, -15.5, 1.72], [23.6, 0.4, -15.5, 1.72], [25.05, 0.4, -15.5, 1.72], [25.6, 7.4, -15.5, 1.72], [27.0, 7.4, -15.5, 1.72], [28.6, 0, -16, 1.6], [37.0, 0, -16, 1.6],
   [37.65, 0, -12.5, 1.95], [38.5, 0, -12.5, 1.95], [39.5, 0, -15, 1.65], [42.6, 0, -16, 1.55]];
 function camAt(keys, t) {
@@ -1397,10 +1624,20 @@ function santaTest(ctx, grid, t, L, e) {
   const sm = [{ face: 'right', walk: t * 6, sack: true }, { face: 'left', walk: t * 6 + 1, sack: true }, { face: 'front', sack: true, crouch: 0.5 }];
   sm.forEach((p, i) => drawSanta(R, -30 + i * 6, 9, 0.3, p));
   sm.forEach((p, i) => drawSanta(R, 0 + i * 8, 9, 0.45, p));
+  // the four cookies, face on and on the plate, whole and bitten
+  for (let k = 0; k < 4; k++) {
+    cookieDraw(R, -13.5 + k * 9, -31, 2.2, [1, 1, 1], 0.97, k, 0);
+    cookieDraw(R, -13.5 + k * 9, -25, 2.2, [1, 1, 1], 0.97, k, 2);
+    cookieDraw(R, -13.5 + k * 9, -20.5, 1.5, [1, 1, 1], 0.55, k, 0);
+  }
   toText(R, grid, e);
 }
 
 // ---------- the chapter ----------
+// the room's big surfaces are drawn in dimmer characters, so Santa and what he's doing stand out
+const DIM = [];
+DIM[MAT.BRICK] = 0.5; DIM[MAT.WALL] = 0.55; DIM[MAT.WOOD] = 0.55; DIM[MAT.CLOTH] = 0.6;
+
 export const interiorChapter = {
   name: 'interior',
   era: () => E,
@@ -1411,7 +1648,7 @@ export const interiorChapter = {
     const [cx, cy, z] = camAt(portrait ? CAM_P : CAM_L, t);
     const cam = camera(R, L, e.mode, cx, cy, z);
     setupLights(t);
-    const S = santaState(t);
+    const S = santaPose(t);
     const st = { cookies: S.cookies, glassOnTable: S.glassOnTable, glassLevel: S.glassLevel };
 
     buildLight(R);
@@ -1433,9 +1670,10 @@ export const interiorChapter = {
     garlandLights(R, t);
     stockings(R, t);
     treeLights(R, t);
+    tableCandle(R, t);
     tableDynamic(R, st);
     crumbs(R, t);
-    cat(R, t, S);
+    outlined(R, CAT.x - 4.5, CAT.y - 5, CAT.x + 4.5, CAT.y + 1, () => cat(R, t, S));
     if (S.vis && !S.inFire) anchors = drawSantaNow(R, S);
     // soot clouds
     puff(R, t, T.land, 0, -1.2, 34, 1, 10, [0.32, 0.29, 0.28]);
@@ -1449,7 +1687,7 @@ export const interiorChapter = {
     speech(R, t, cam, S, anchors, portrait);
     hoText(R, t, cam, portrait, anchors);
 
-    toText(R, grid, e);
+    toText(R, grid, e, { dim: DIM });
     overlays(grid, cam, t, S, anchors);
   },
   hud: (t, e) => ({ year: 2026, spec: e.hud.join(' · '), color: '#ffd9a0', opacity: 0.75 * (1 - ss(2.5, 4.5, t)) }),

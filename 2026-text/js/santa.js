@@ -8,6 +8,7 @@
 //   face      'front' | 'left' | 'right'                     (default 'front')
 //   walk      phase in radians, or null when standing; drives leg swing, body bob
 //             and (if no arm angles are given) arm swing. Advance ~PI per stride.
+//   stride    0..1 (default 1) scales the walk: legs, bob and arm swing ease in and out with it
 //   armL, armR  arm angle in radians: 0 = hanging down, PI/2 = straight out, PI = straight up.
 //             Front view: each arm swings outward to its own side (armL = screen-left arm).
 //             Side views: both swing forward (toward where he faces); armR is the NEAR arm
@@ -84,7 +85,8 @@ export function drawSanta(R, x, y, s = 1, pose = {}) {
 
   const crouch = cl(pose.crouch || 0);
   const walk = pose.walk === null || pose.walk === undefined ? null : pose.walk;
-  const bob = walk === null ? 0 : -0.35 * Math.cos(2 * walk);
+  const stride = walk === null ? 0 : cl(pose.stride ?? 1);
+  const bob = walk === null ? 0 : -0.35 * Math.cos(2 * walk) * stride;
   const drop = crouch * 6;
   const oy = drop + bob;              // vertical offset of everything above the hips
   const hipY = -7.2 + oy;
@@ -117,8 +119,9 @@ export function drawSanta(R, x, y, s = 1, pose = {}) {
     let target = reach ? toLocal(reach[0], reach[1]) : null;
     let a = isR ? pose.armR : pose.armL;
     if (a === undefined || a === null) {
-      if (walk !== null) a = (side ? 0.45 * Math.sin(walk) * (isR ? -1 : 1) : 0.25 + 0.12 * Math.sin(walk) * (isR ? 1 : -1));
-      else a = side ? 0.12 : 0.28;
+      const a0 = side ? 0.12 : 0.28;
+      if (walk !== null) a = a0 + stride * ((side ? 0.45 * Math.sin(walk) * (isR ? -1 : 1) : 0.12 * Math.sin(walk) * (isR ? 1 : -1)) + (side ? 0 : -0.03));
+      else a = a0;
     }
     const bend = (isR ? pose.bendR : pose.bendL) ?? 0.25;
     let E, H;
@@ -188,8 +191,11 @@ export function drawSanta(R, x, y, s = 1, pose = {}) {
     const hx = H[0], hy = H[1];
     if (typeof h === 'function') { h(R, hx, hy); return; }
     if (h === 'cookie') {
-      R.circle(hx + 0.4, hy - 0.7, 1.0, [0.82 * tint[0], 0.56 * tint[1], 0.26 * tint[2]], A);
-      for (const [cx, cy] of [[0.1, -1.0], [0.8, -0.4], [0.6, -1.2]]) R.circle(hx + cx, hy + cy, 0.17, [0.22, 0.1, 0.05], A);
+      // a frosted sugar cookie: white icing, red and green sprinkles
+      R.circle(hx + 0.4, hy - 0.7, 1.0, [0.9 * tint[0], 0.66 * tint[1], 0.36 * tint[2]], A);
+      R.circle(hx + 0.4, hy - 0.7, 0.8, [0.98 * tint[0], 0.97 * tint[1], 0.95 * tint[2]], A);
+      for (const [cx, cy, c] of [[0.1, -1.0, 0], [0.8, -0.4, 1], [0.6, -1.2, 0], [0.2, -0.4, 1]])
+        R.circle(hx + cx, hy + cy, 0.14, c ? [0.1 * tint[0], 0.6 * tint[1], 0.25 * tint[2]] : [0.95 * tint[0], 0.1 * tint[1], 0.14 * tint[2]], A);
     } else if (h === 'glass') {
       const lv = pose.holdLevel === undefined ? 1 : cl(pose.holdLevel);
       R.rect(hx - 0.8, hy - 2.9, 1.6, 3.2, [0.75 * tint[0], 0.85 * tint[1], 0.95 * tint[2]], 0.3 * A, 0.25);
@@ -256,14 +262,15 @@ export function drawSanta(R, x, y, s = 1, pose = {}) {
   }
   if (side) {
     const sw = walk === null ? 0 : Math.sin(walk);
-    const liftF = walk === null ? 0 : Math.max(0, -Math.cos(walk)) * 0.75;
-    const liftN = walk === null ? 0 : Math.max(0, Math.cos(walk)) * 0.75;
+    const liftF = walk === null ? 0 : Math.max(0, -Math.cos(walk)) * 0.75 * stride;
+    const liftN = walk === null ? 0 : Math.max(0, Math.cos(walk)) * 0.75 * stride;
     const ko = crouch * 2.6;
-    leg(walk === null ? -0.7 : -sw * 2.0, liftF, -0.3, ko, true, 0.75);
-    leg(walk === null ? 0.7 : sw * 2.0, liftN, 0.4, ko, false, 0.75);
+    // standing: feet 0.7 apart; walking: they swing +-2.0
+    leg(-0.7 + (0.7 - sw * 2.0) * stride, liftF, -0.3, ko, true, 0.75);
+    leg(0.7 + (sw * 2.0 - 0.7) * stride, liftN, 0.4, ko, false, 0.75);
   } else {
     for (const i of [-1, 1]) {
-      const lift = walk === null ? 0 : Math.max(0, Math.sin(walk) * i) * 0.6;
+      const lift = walk === null ? 0 : Math.max(0, Math.sin(walk) * i) * 0.6 * stride;
       leg(i * (1.95 + crouch * 0.6), lift, i * 1.6, i * crouch * 1.9, false, i * 0.45);
     }
   }
@@ -381,7 +388,7 @@ export function drawSanta(R, x, y, s = 1, pose = {}) {
     // hat
     R.poly([[-2.55, -19.3 + hy], [2.55, -19.3 + hy], [2.1, -21.0 + hy], [1.0, -22.2 + hy], [-0.6, -22.6 + hy], [-2.15, -21.4 + hy]], P.red, A);
     ell(R, -1.0, -20.6 + hy, 1.0, 0.8, P.redL, 0.3 * A);
-    const sway = walk === null ? 0 : Math.sin(walk) * 0.25;
+    const sway = walk === null ? 0 : Math.sin(walk) * 0.25 * stride;
     R.polyline([[-0.3, -22.3 + hy], [2.3, -22.5 + hy], [3.5 + sway, -21.1 + hy]], 1.3, P.red, A);
     R.mat = FUR;
     R.circle(3.75 + sway, -20.3 + hy, 0.9, P.fur, A);
@@ -430,7 +437,7 @@ export function drawSanta(R, x, y, s = 1, pose = {}) {
     // hat (tip flops backward)
     R.poly([[-1.9, -19.3 + hy], [3.0, -19.3 + hy], [2.3, -21.1 + hy], [0.7, -22.4 + hy], [-1.2, -22.2 + hy]], P.red, A);
     ell(R, 1.6, -20.6 + hy, 1.0, 0.7, P.redL, 0.3 * A);
-    const sway = walk === null ? 0 : Math.cos(walk * 2) * 0.3;
+    const sway = walk === null ? 0 : Math.cos(walk * 2) * 0.3 * stride;
     R.polyline([[0.2, -22.2 + hy], [-2.4, -22.1 + hy], [-3.6, -20.7 + sway + hy]], 1.3, P.red, A);
     R.mat = FUR;
     R.circle(-3.85, -19.9 + sway + hy, 0.9, P.fur, A);

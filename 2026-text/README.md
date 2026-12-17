@@ -23,7 +23,7 @@ character edition is in `../2026/`.
    They land on a house seen from the corner, in perspective: its ridge runs away from us,
    so the whole team stands along it, each one a little further off and smaller, and Santa
    goes down the chimney.
-4. **Inside** — cookies, egg nog, four stockings, and a line from Clement Clarke Moore (1823).
+4. **Inside** — frosted Christmas cookies (an iced round, a gingerbread man, a tree and a star), egg nog, four stockings, and a line from Clement Clarke Moore (1823).
 5. **The finale** — up the chimney, down the ridge and away past the moon.
 
 Every frame is a grid of character cells. From 1991 to 1995 the scene is drawn straight into
@@ -40,6 +40,9 @@ what a thing is made of, as an ASCII artist would draw it: snow in `* ' .`, bric
 wood as `=`/`-`, pine needles with `^`, fur with `; %`, Santa's beard with `~ c &`. Eyes and
 Rudolph's nose are placed as characters (`o`/`•`, `@`/`●`) once they're big enough, and a cell
 keeps last frame's character unless a new one fits clearly better, so edges don't shimmer.
+In the living room, the big surfaces behind the action (bricks, wallpaper, floorboards, the
+rug) are drawn in dimmer characters, and Santa and the cat get a one-character dark outline,
+so they stand out from the room the way a figure in hand-made ASCII art is set apart by space.
 Words (the speech bubble, the end card)
 stay real characters, printed double size or larger like a VT100's double-height lines.
 A WebGL shader draws the cells, plus CRT and bloom effects.

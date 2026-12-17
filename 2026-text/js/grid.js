@@ -670,7 +670,7 @@ const FGQ = {
 // ---------- materials ----------
 // What a pixel is made of picks the characters used to shade it, the way an ASCII
 // artist draws snow with * and ', bricks with [__], pine needles with ^.
-export const MAT = { NONE: 0, SKY: 1, SNOW: 2, MOON: 3, BRICK: 4, WOOD: 5, PINE: 6, FUR: 7, BEARD: 8, FIRE: 9, SMOKE: 10, GLASS: 11, WALL: 12, SKIN: 13 };
+export const MAT = { NONE: 0, SKY: 1, SNOW: 2, MOON: 3, BRICK: 4, WOOD: 5, PINE: 6, FUR: 7, BEARD: 8, FIRE: 9, SMOKE: 10, GLASS: 11, WALL: 12, SKIN: 13, CLOTH: 14 };
 // ramp: light -> dense, per era tier [ascii, latin, uni, uni2]; gain scales brightness; jit mixes neighbors;
 // lo (2020s only): the material's own brightness range starts here, so subtle shading
 // (moon craters, snow in shadow) shows as different characters
@@ -686,6 +686,7 @@ MATS[MAT.SMOKE] = { ramp: [' .:~', ' .:~', ' ·:~', ' ·∙:~≈'], gain: 1.3, j
 MATS[MAT.GLASS] = { ramp: [' .:+#', ' .:+#', ' .:+#', ' ·.:+≠#'], gain: 1, jit: 0.2 };
 MATS[MAT.WALL] = { ramp: [' .:;+', ' .:;+', ' .:;+', ' ·.:;∶+'], gain: 1, jit: 0.3 };
 MATS[MAT.SKIN] = { ramp: [' .:-=+', ' .:-=+', ' ·:-=+', ' ·:-=≈+±'], gain: 1, jit: 0.3, lo: 0.55 };
+MATS[MAT.CLOTH] = { ramp: [' .:-=', ' .:-=', ' ·.:-=', ' ·.:-=≈'], gain: 1, jit: 0.3 };   // rugs, curtains
 // patterned materials (anchored to the world, so they move with it)
 MATS[MAT.BRICK] = { pat: (x, y, l) => (l < 0.12 ? ' ' : '[__]'[(x + ((y & 1) << 1)) & 3]) };
 MATS[MAT.WOOD] = { pat: (x, y, l) => (l < 0.1 ? ' ' : l < 0.22 ? '.' : (y & 1) ? '-' : '=') };
@@ -716,7 +717,10 @@ function glyphErr(S, k, key) {
   return e + LAMBDA * (sp - sg_) * (sp - sg_) / NS;
 }
 // e: an era ({ mode, quant, glyphs, bgk, gam })
-export function toText(R, grid, e) {
+// opts.dim: per material (MAT id), a factor for its characters' color, so a busy backdrop
+// (bricks, wallpaper, floorboards) recedes and whatever is in front of it reads clearly
+export function toText(R, grid, e, opts) {
+  const dim = opts && opts.dim;
   const [sx, sy] = MODES[e.mode];
   const n = sx * sy, W = R.w, Rr = R.r, Rg = R.g, Rb = R.b, Rm = R.m;
   const S = glyphSet(e.glyphs);
@@ -737,9 +741,10 @@ export function toText(R, grid, e) {
   // world-anchored cell coordinates, for patterns and mixing
   const ox = Math.round(R.x0 / (R.cellW || 1)), oy = Math.round(R.y0 / (R.cellH || 2));
   // brighten a color so a thin glyph still reads (glyphs cover only part of the cell)
+  let fk = 1;   // this cell's dimming (opts.dim)
   const lift = (r, g, b) => {
     const m = r > g ? (r > b ? r : b) : (g > b ? g : b);
-    const k = Math.min(2.4, Math.pow(1 / Math.max(m, 0.03), 0.65), 1 / Math.max(m, 1e-3));
+    const k = Math.min(2.4, Math.pow(1 / Math.max(m, 0.03), 0.65), 1 / Math.max(m, 1e-3)) * fk;
     return q(r * k, g * k, b * k);
   };
   for (let cy = 0; cy < rows; cy++) {
@@ -759,6 +764,16 @@ export function toText(R, grid, e) {
       }
       mr /= n; mg /= n; mb /= n;
       const ci = cy * cols + cx;
+      if (dim) {
+        // what most of the cell is made of
+        let cm = 0, best = 0;
+        for (let a = 0; a < n; a++) {
+          const m = sm[a]; if (m === cm && best) continue;
+          let c = 0; for (let b = 0; b < n; b++) if (sm[b] === m) c++;
+          if (c > best) { best = c; cm = m; }
+        }
+        fk = dim[cm] ?? 1;
+      }
       if (shapes && vmax - vmin > edgeT) {
         // split the patch into a light and a dark color (2-means)
         let ar = sr[imax], ag = sg[imax], ab = sb[imax], br = sr[imin], bgg = sg[imin], bb = sb[imin];

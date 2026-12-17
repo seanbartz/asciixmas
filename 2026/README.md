@@ -21,7 +21,7 @@ A sequel to Larry Bartz's 1989 curses Christmas card (`../index.html`).
    They land on a house seen from the corner, in perspective: its ridge runs away from us,
    so the whole team stands along it, each one a little further off and smaller, and Santa
    goes down the chimney.
-4. **Inside** — cookies, egg nog, four stockings, and a line from Clement Clarke Moore (1823).
+4. **Inside** — frosted Christmas cookies (an iced round, a gingerbread man, a tree and a star), egg nog, four stockings, and a line from Clement Clarke Moore (1823).
 5. **The finale** — up the chimney, down the ridge and away past the moon.
 
 Every frame is a grid of character cells. Scenes are drawn into a small pixel buffer and
