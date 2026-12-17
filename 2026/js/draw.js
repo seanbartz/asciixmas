@@ -349,13 +349,30 @@ export function deer(R, x, y, s, phase, opts = {}) {
     R.capsule(kx, ky, fx, fy, w, col);
     R.circle(fx, fy, w * 0.65, hoof);
   };
-  // gallop angles (radians from straight down, + = forward)
+  // gallop (radians from straight down, + = forward). One stride swings between
+  // two poses: stretched out (forelegs reaching forward, hind legs pushed back)
+  // and gathered (forelegs swept back and hind legs brought forward, so the
+  // hooves come together under the belly). A foreleg folds at the knee as it
+  // swings forward; a hind leg bends at the hock as it comes forward.
   const g = phase;
-  const fA = lerp(0.15, 0.95, fly) + 0.45 * Math.sin(g), fB = lerp(0.15, 0.8, fly) + 0.45 * Math.sin(g + 0.5);
-  const bA = lerp(-0.1, -1.0, fly) + 0.45 * Math.sin(g + Math.PI), bB = lerp(-0.1, -0.85, fly) + 0.45 * Math.sin(g + Math.PI + 0.5);
+  // a parked deer (fly 0) just stands; a running or flying one takes full strides
+  const amp = fly < 0.15 ? lerp(0.08, 0.6, fly / 0.15) : lerp(0.6, 0.85, fly);
+  const fore = ph => {
+    const a1 = lerp(0.05, 0.3, fly) + amp * Math.sin(ph);
+    const fold = (amp / 0.85) * (0.15 + 1.25 * Math.max(0, Math.cos(ph)));
+    return [a1, a1 - fold];
+  };
+  const hind = ph => {
+    const h = ph - 0.45; // the hind legs lag the forelegs a little
+    const a1 = -lerp(0.0, 0.3, fly) - amp * Math.sin(h);
+    const bend = (amp / 0.85) * (0.2 + 0.9 * Math.max(0, -Math.cos(h)));
+    return [a1, a1 - bend];
+  };
+  const [fA, fA2] = fore(g), [fB, fB2] = fore(g + 0.5);
+  const [bA, bA2] = hind(g), [bB, bB2] = hind(g + 0.5);
   // far-side legs
-  leg(6.0, -3.6, fB, fB + lerp(-0.1, 0.9, fly) * (0.6 + 0.4 * Math.sin(g + 2)), dark, 0.42);
-  leg(2.1, -3.8, bB, bB - lerp(0, 0.6, fly), dark, 0.48);
+  leg(6.0, -3.6, fB, fB2, dark, 0.42);
+  leg(2.1, -3.8, bB, bB2, dark, 0.48);
   // tail, body, belly
   R.ellipse(0.9, -4.9, 0.55, 0.35, C([0.92, 0.9, 0.86]), 1, -0.5);
   R.ellipse(4.0, -4.3, 3.0, 1.45, body, 1, -0.06);
@@ -385,8 +402,8 @@ export function deer(R, x, y, s, phase, opts = {}) {
     if (D > 0.25) { R.circle(6.45, -4.15, 0.26, C([1, 0.82, 0.25])); if (D > 0.5) R.circle(6.15, -4.9, 0.22, C([1, 0.82, 0.25])); }
   }
   // near-side legs
-  leg(6.1, -3.5, fA, fA + lerp(-0.1, 0.9, fly) * (0.6 + 0.4 * Math.sin(g + 2.5)), body, 0.45);
-  leg(2.0, -3.6, bA, bA - lerp(0, 0.6, fly), body, 0.5);
+  leg(6.1, -3.5, fA, fA2, body, 0.45);
+  leg(2.0, -3.6, bA, bA2, body, 0.5);
   // nose
   if (opts.rudolph) R.circle(8.9, -6.4, 0.36, mixc([1, 0.08, 0.06], [0.5, 0, 0], sil * 0.5));
   else R.circle(8.88, -6.4, 0.22, C([0.12, 0.06, 0.05]));
