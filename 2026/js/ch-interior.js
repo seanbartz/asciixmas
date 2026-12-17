@@ -6,7 +6,7 @@ import { camera, toGrid, rgb } from './grid.js';
 import { drawSanta } from './santa.js';
 
 const E = era(2026);
-const DUR = 42.6;
+const DUR = 45.5;
 
 // ---------- small math ----------
 const cl = v => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -54,14 +54,15 @@ const S0 = 0.85;
 
 // ---------- timeline ----------
 const T = {
-  soot: 2.0, slide: 3.2, land: 4.5, out0: 5.3, out1: 6.6, brush1: 8.2, table: 10.0, cookie: 1.3,
-  nog: 15.2, mmm: 17.6, turn: 19.2, stock: 19.6, stockDur: 2.0, center: 27.6, speech: 29.0,
-  ho: 34.4, nose: 37.0, back: 38.6, rise: 39.6, gone: 40.7,
+  soot: 2.0, slide: 3.2, land: 4.5, out0: 5.3, out1: 6.6, brush1: 8.2, table: 10.0, cookie: 1.8,
+  nog: 17.2, mmm: 20.5, turn: 22.1, stock: 22.5, stockDur: 2.0, center: 30.5, speech: 31.9,
+  ho: 37.3, nose: 39.9, back: 41.5, rise: 42.5, gone: 43.6,
 };
 const SANTA_TABLE_X = -16.7;
+const NOG_K = 1.375;   // the egg nog beat is written for 2.4 s; it plays this much slower
 const standX = k => STOCK[k] - 6.2;
-const HO_T = [34.55, 35.2, 35.85];
-const WORDS = [[29.25, 29.55, 30.0, 30.3], [31.2, 31.5, 31.75, 31.95, 32.25, 32.65]];
+const HO_T = [37.45, 38.1, 38.75];
+const WORDS = [[32.15, 32.45, 32.9, 33.2], [34.1, 34.4, 34.65, 34.85, 35.15, 35.55]];
 const fillTime = k => T.stock + k * T.stockDur + 1.12;
 
 // ---------- lighting ----------
@@ -992,7 +993,7 @@ function santaState(t) {
     S.cookies = t >= T.nog ? 0 : Math.max(0, 4 - k - (u > CK.grab ? 1 : 0));
   }
   if (t >= T.nog) {
-    const u = t - T.nog;
+    const u = (t - T.nog) / NOG_K;
     S.glassOnTable = u < 0.4 || u > 2.15;
     S.glassLevel = u < 0.9 ? 1 : u < 1.8 ? 1 - ss(0.9, 1.75, u) * 0.95 : 0.05;
   }
@@ -1074,8 +1075,8 @@ function santaState(t) {
     p.smile = 0.8;
     p.twinkle = u > CK.lift - 0.1 && u < CK.bite[0] - 0.1 ? bump(u, CK.lift - 0.1, CK.bite[0] - 0.1) : k === 3 ? bump(u, CK.done, T.cookie) : 0;
     p.belly = k === 3 ? 0.6 * Math.exp(-6 * Math.max(0, u - CK.done)) * Math.sin(Math.max(0, u - CK.done) * 24) : 0;
-  } else if (t < T.mmm) { // egg nog
-    const u = t - T.nog;
+  } else if (t < T.mmm) { // egg nog (a slow, satisfying drink)
+    const u = (t - T.nog) / NOG_K;
     S.x = SANTA_TABLE_X; S.fy = 2.6;
     const s = S0 * (1 + 0.012 * S.fy);
     const r0 = rest(S.x, S.fy, s, -1);
@@ -1146,7 +1147,7 @@ function santaState(t) {
     Object.assign(p, {
       face: 'front', mouth: talk * 0.75, smile: 1,
       armL: 0.35 + 1.0 * open, armR: 0.35 + 1.0 * open, bendL: -0.35 * open, bendR: -0.35 * open,
-      twinkle: bump(t, 32.7, 33.5), tilt: 0.05 * Math.sin(u * 2.2),
+      twinkle: bump(t, 35.6, 36.4), tilt: 0.05 * Math.sin(u * 2.2),
     });
     S.speech = true;
   } else if (t < T.nose) { // HO HO HO
@@ -1233,7 +1234,7 @@ function santaPose(t) {
 // from a to b along an arc that rises by `h` in the middle (hands move in arcs, not straight lines)
 const arc = (a, b, u, h = 1) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - h * Math.sin(Math.PI * u)];
 // one cookie's timing (seconds into its T.cookie slot)
-const CK = { grab: 0.3, lift: 0.52, bite: [0.68, 0.86, 1.04], done: 1.1 };
+const CK = { grab: 0.42, lift: 0.72, bite: [0.94, 1.18, 1.42], done: 1.48 };
 const bitesAt = u => CK.bite.reduce((n, bt) => n + (u >= bt ? 1 : 0), 0);
 // mouth: opens wide just before each bite, chomps shut on it, then chews
 function chewMouth(u, nodOnly = false) {
@@ -1333,12 +1334,12 @@ function crumbs(R, t) {
 // ---------- camera ----------
 // [t, cx, cy, zoom]
 const CAM_L = [[0, 0, -12.8, 1.0], [2.2, 0, -12.8, 1.0], [3.3, 0, -12.5, 1.22], [7.4, 0, -12.5, 1.22], [9.4, -15, -10.6, 1.4],
-  [10.2, -21, -11.6, 2.0], [15.2, -21, -11.6, 2.0], [17.4, -15, -10.8, 1.4], [19.0, -13, -10.8, 1.3], [20.2, -3, -11, 1.26], [26.9, -3, -11, 1.26], [28.6, 0, -13, 1.04], [37.0, 0, -13, 1.04],
-  [37.65, 0, -11.5, 1.5], [38.5, 0, -11.5, 1.5], [39.5, 0, -14.5, 1.12], [42.6, 0, -15, 1.08]];
+  [10.2, -21, -11.6, 2.0], [17.2, -21, -11.6, 2.0], [20.3, -15, -10.8, 1.4], [21.9, -13, -10.8, 1.3], [23.1, -3, -11, 1.26], [29.8, -3, -11, 1.26], [31.5, 0, -13, 1.04], [39.9, 0, -13, 1.04],
+  [40.55, 0, -11.5, 1.5], [41.4, 0, -11.5, 1.5], [42.4, 0, -14.5, 1.12], [45.5, 0, -15, 1.08]];
 const CAM_P = [[0, 3, -16, 1.45], [2.2, 1, -16, 1.5], [3.3, 0, -16, 1.72], [7.4, 0, -16, 1.72], [9.6, -18, -14, 1.85],
-  [10.2, -20.5, -12.5, 2.4], [15.2, -20.5, -12.5, 2.4], [17.0, -18, -14, 1.85], [19.0, -18, -14, 1.85], [19.9, -13.6, -15.5, 1.72], [21.05, -13.6, -15.5, 1.72], [21.6, -6.6, -15.5, 1.72],
-  [23.05, -6.6, -15.5, 1.72], [23.6, 0.4, -15.5, 1.72], [25.05, 0.4, -15.5, 1.72], [25.6, 7.4, -15.5, 1.72], [27.0, 7.4, -15.5, 1.72], [28.6, 0, -16, 1.6], [37.0, 0, -16, 1.6],
-  [37.65, 0, -12.5, 1.95], [38.5, 0, -12.5, 1.95], [39.5, 0, -15, 1.65], [42.6, 0, -16, 1.55]];
+  [10.2, -20.5, -12.5, 2.4], [17.2, -20.5, -12.5, 2.4], [19.9, -18, -14, 1.85], [21.9, -18, -14, 1.85], [22.8, -13.6, -15.5, 1.72], [23.95, -13.6, -15.5, 1.72], [24.5, -6.6, -15.5, 1.72],
+  [25.95, -6.6, -15.5, 1.72], [26.5, 0.4, -15.5, 1.72], [27.95, 0.4, -15.5, 1.72], [28.5, 7.4, -15.5, 1.72], [29.9, 7.4, -15.5, 1.72], [31.5, 0, -16, 1.6], [39.9, 0, -16, 1.6],
+  [40.55, 0, -12.5, 1.95], [41.4, 0, -12.5, 1.95], [42.4, 0, -15, 1.65], [45.5, 0, -16, 1.55]];
 function camAt(keys, t) {
   if (t <= keys[0][0]) return keys[0].slice(1);
   for (let i = 1; i < keys.length; i++) {
@@ -1434,7 +1435,7 @@ function hoText(R, t, cam, portrait, anchors) {
 // ---------- the cat (asleep on the rug; wakes when Santa lands) ----------
 const CAT = { x: 14.5, y: 5.8 };
 function catAwake(t) {
-  return ss(T.land + 0.05, T.land + 0.4, t) * (1 - ss(32.9, 33.7, t)) + 0.5 * bump(t, HO_T[0], HO_T[0] + 0.7);
+  return ss(T.land + 0.05, T.land + 0.4, t) * (1 - ss(35.8, 36.6, t)) + 0.5 * bump(t, HO_T[0], HO_T[0] + 0.7);
 }
 function cat(R, t, S) {
   const { x, y } = CAT, aw = catAwake(t);
@@ -1601,7 +1602,7 @@ export const interiorChapter = {
       anchors = drawSantaNow(R, S);
       // he is inside the chimney: put the bricks and mantel back over everything outside the opening
       const s = santaScale(S.fy);
-      const [ax, bx, ay, by] = span(R, S.x - 9 * s, S.fy - 24 * s, S.x + 9 * s, S.fy + 1);
+      const [ax, bx, ay, by] = span(R, S.x - 13.5 * s, S.fy - 26 * s, S.x + 13.5 * s, S.fy + 1);   // wide enough for a raised arm
       if (ax <= bx && ay <= by) composite(R, ax, bx, ay, by, true);
     }
     candleFlames(R, t);
