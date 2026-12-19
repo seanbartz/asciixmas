@@ -1499,13 +1499,15 @@ function dogAwake(t) {
 function dog(R, t, S) {
   const { x, y } = DOG, aw = dogAwake(t);
   const L0 = lightAt(x, y - 2), L = [0.25 + 0.75 * L0[0], 0.22 + 0.75 * L0[1], 0.2 + 0.75 * L0[2]];   // keep him visible
-  const fur = mulc([0.74, 0.47, 0.22], L), furD = mulc([0.46, 0.27, 0.11], L), furL = mulc([0.95, 0.8, 0.58], L);
-  const earC = mulc([0.38, 0.21, 0.09], L), dark = mulc([0.06, 0.04, 0.03], L);
+  // a light golden coat with a dark ear, so as text he stands out from the red rug and dark floor
+  const fur = mulc([0.95, 0.66, 0.32], L), furD = mulc([0.6, 0.36, 0.15], L), furL = mulc([1.0, 0.9, 0.68], L);
+  const earC = mulc([0.32, 0.15, 0.05], L), dark = mulc([0.06, 0.04, 0.03], L);
+  // features placed as characters once the head is big enough
+  const feat = (lx, ly, ch, col, uni, bg) => R.mark(lx, ly, ch, col, { size: 2.4, min: 5, uni, bg, expect: col });
   const br = 1 + 0.06 * Math.sin(t * 2.2) * (1 - aw);           // breathing while asleep
   R.push(); R.translate(x, y); R.scale(DOG.k); R.translate(-x, -y);
   const hop = 0.25 * bump(t, HO_T[0], HO_T[0] + 0.3) + 0.25 * bump(t, HO_T[1], HO_T[1] + 0.3) + 0.25 * bump(t, HO_T[2], HO_T[2] + 0.3);
   ell(R, x + 0.5, y + 0.1, 4.6, 0.6, [0, 0, 0], 0.35);
-  R.mat = MAT.FUR;
   // tail: lies still while he sleeps, wags (and thumps) when he's awake
   const wag = aw * Math.sin(t * (13 + 5 * hop)) * (0.6 + 0.4 * aw);
   const tb = [x + 3.6, y - 1.0], ta = -0.25 + wag * 0.9;
@@ -1542,18 +1544,92 @@ function dog(R, t, S) {
   // floppy ear (it flips up on each HO)
   const ear = 0.6 * hop;
   R.ellipse(0.55 - ear * 0.2, 0.35 - ear * 0.6, 0.5, 1.05, earC, 1, 0.25 - ear * 1.6);
-  R.mat = 0;
+  feat(-1.98, 0.12, 'o', dark, '•', furL);
   // eye: shut asleep, open (with a glint) awake, blinking now and then
   const blink = aw > 0.5 && fract(t / 3.4) < 0.05;
   if (aw > 0.5 && !blink) {
     R.circle(-0.35 + look * 0.04, -0.22, 0.22, dark);
     R.circle(-0.42, -0.3, 0.07, mulc([1, 1, 1], L));
-  } else R.capsule(-0.6, -0.18, -0.15, -0.14, 0.08, dark);
+    feat(-0.35, -0.22, 'o', dark, '•', fur);
+  } else { R.capsule(-0.6, -0.18, -0.15, -0.14, 0.08, dark); feat(-0.38, -0.16, '-', dark, undefined, fur); }
   R.pop();
   // red Christmas collar with a gold tag
   R.capsule(hx + 0.55, hy + 0.85, hx + 1.25, hy + 1.65, 0.24, mulc([0.85, 0.08, 0.1], L));
   R.circle(hx + 0.75, hy + 1.45, 0.2, mulc([1.0, 0.82, 0.3], L));
   R.pop();
+}
+
+// ---------- the dog as hand-drawn text (text edition) ----------
+// Rasterized, a lying dog is only a few rows tall and reads as a lump, so where the room is shown
+// big enough he is drawn as ASCII art instead: a golden coat (cell backgrounds) with dark line
+// characters on it. Map keys: e edge (gold on dark), b coat, l light coat (muzzle, paws), d darker
+// coat (haunch), k ear, n nose, y eye, p tongue, r collar, g its tag, t tail; a space in the map leaves the scene showing.
+const DOG_ASLEEP = [
+  ['      _.--._', '      eeeeee'],
+  ['    .\'      `.___________', '    eebbbbbbeeeeeeeeeeeee'],
+  ['   / -  .-.  \\           `-.', '   ebybbkkkbbbbbbbbbbbbbbeee'],
+  [' o\'    (   )  )     .--.     \\', ' nllllbkkkkkbrbbbbbbdddddbbbbe'],
+  ['  `-.__ \\ / o/\'    (    )   )~', '  eeelllkkkbgbbbbbbddddddbbbet'],
+  ['    (___)(___)___\\___(__)___/', '    llllllllllbbbbbbbllllbbbe'],
+];
+const DOG_AWAKE = [
+  ['      _.--._', '      eeeeee'],
+  ['    .\'      `.', '    eebbbbbbee'],
+  ['   / o  .-.  \\___________', '   ebybbkkkbbbeeeeeeeeeee'],
+  [' o\'    (   )  )         `-.', ' nllllbkkkkkbrbbbbbbbbbbbee'],
+  ['  `-v._ \\ / o/\'    .--.     \\', '  eepellkkkbgbbbbbbddddbbbbbe'],
+  ['        |  |      (    )    )', '        ebbbbbbbbbddddddbbbbe'],
+  ['        (__)____\\___(__)___/', '        llllbbbbbbbbllllbbbe'],
+];
+// the wagging tail, drawn at the rump when he's awake: [row, col, text]
+const DOG_TAIL = [[[4, 29, '/'], [3, 30, '/']], [[4, 29, '_'], [4, 30, '_']], [[5, 29, '\\'], [6, 30, '\\']]];
+const DOG_W = 31;
+// cells the dog's sprite starts at, or null when the room is too small on screen for it
+function dogCells(cam) {
+  const [a] = cam.cell(DOG.x - 6.5, DOG.y), [b, by] = cam.cell(DOG.x + 7.5, DOG.y + 0.4);
+  if (b - a < 26 || b - a > 40) return null;   // too small for the sprite, or close enough that the drawn dog reads
+  return [Math.round((a + b) / 2 - DOG_W / 2 + 1), by];
+}
+function dogSprite(grid, cam, t, S) {
+  const at = dogCells(cam);
+  if (!at) return;
+  const aw = dogAwake(t), awake = aw > 0.5;
+  const L0 = lightAt(DOG.x, DOG.y - 2), L = [0.3 + 0.7 * L0[0], 0.27 + 0.7 * L0[1], 0.25 + 0.7 * L0[2]];
+  const br = awake ? 1 : 1 + 0.07 * Math.sin(t * 2.2);            // asleep, his coat swells with each breath
+  const C = (c, k = 1) => pk(mulc(c, L), k);
+  const fur = C([0.72, 0.5, 0.26], br), furL = C([0.95, 0.8, 0.56], br), line = C([0.18, 0.08, 0.02]);
+  const gold = C([1.0, 0.85, 0.5]), dark = pk([0.04, 0.03, 0.025]);
+  const K = {
+    e: [gold, dark], t: [gold, dark], b: [line, fur], l: [line, furL], k: [C([1.0, 0.8, 0.5]), C([0.36, 0.17, 0.06])],
+    n: [pk([0.02, 0.02, 0.02]), furL], y: [pk([0.02, 0.02, 0.02]), fur], p: [C([1.0, 0.45, 0.55]), dark],
+    r: [C([1.0, 0.85, 0.3]), C([0.8, 0.07, 0.08])], g: [C([1.0, 0.88, 0.35]), C([0.8, 0.07, 0.08])],
+    d: [line, C([0.56, 0.37, 0.17], br)],
+  };
+  const hop = [0, 1, 2].some(i => t > HO_T[i] && t < HO_T[i] + 0.25) ? 1 : 0;
+  const rows = awake ? DOG_AWAKE : DOG_ASLEEP;
+  const x0 = at[0], y0 = at[1] - rows.length + 1 - hop;
+  const blink = fract(t / 3.4) < 0.05;
+  rows.forEach(([txt, map], r) => {
+    const cs = [...txt];
+    for (let c = 0; c < cs.length; c++) {
+      const k = map[c];
+      if (!k || k === ' ') continue;
+      let ch = cs[c];
+      if (k === 'y' && awake && blink) ch = '-';
+      if (k === 'p') ch = Math.sin(t * 9) > 0 ? 'v' : 'V';
+      grid.put(x0 + c, y0 + r, ch, K[k][0], K[k][1]);
+    }
+  });
+  if (awake) {
+    const f = DOG_TAIL[[0, 1, 2, 1][Math.floor(t * (6 + 4 * hop)) % 4]];
+    for (const [r, c, ch] of f) grid.put(x0 + c, y0 + r, ch, gold, dark);
+  } else {
+    // Zzz drifting up from his head
+    for (let i = 0; i < 3; i++) {
+      const ph = fract(t * 0.35 + i / 3);
+      grid.over(x0 + 10 + Math.round(ph * 4 + Math.sin(ph * 6 + i) * 0.6), y0 - 1 - Math.round(ph * 4), ph < 0.5 ? 'z' : 'Z', pk([0.85, 0.85, 1.0], 0.9 * Math.sin(ph * Math.PI)));
+    }
+  }
 }
 
 // ---------- raster sparkles ----------
@@ -1605,7 +1681,7 @@ function overlays(grid, cam, t, S, anchors) {
     }
   }
   // the dog's Zzz
-  if (dogAwake(t) < 0.1) for (let i = 0; i < 3; i++) {
+  if (dogAwake(t) < 0.1 && !dogCells(cam)) for (let i = 0; i < 3; i++) {
     const ph = fract(t * 0.35 + i / 3);
     put(DOG.x - 3.0 + ph * 2.2 + Math.sin(ph * 6 + i) * 0.4, DOG.y - 3.2 - ph * 5, ph < 0.5 ? 'z' : 'Z', [0.85, 0.85, 1.0], 0.9 * Math.sin(ph * Math.PI));
   }
@@ -1703,7 +1779,8 @@ export const interiorChapter = {
     tableCandle(R, t);
     tableDynamic(R, st);
     crumbs(R, t);
-    outlined(R, DOG.x - 6.5, DOG.y - 7.5, DOG.x + 8, DOG.y + 1.2, () => dog(R, t, S));
+    const dogText = !!dogCells(cam);
+    if (!dogText) outlined(R, DOG.x - 6.5, DOG.y - 7.5, DOG.x + 8, DOG.y + 1.2, () => dog(R, t, S));
     if (S.vis && !S.inFire) anchors = drawSantaNow(R, S);
     // soot clouds
     puff(R, t, T.land, 0, -1.2, 34, 1, 10, [0.32, 0.29, 0.28]);
@@ -1718,6 +1795,7 @@ export const interiorChapter = {
     hoText(R, t, cam, portrait, anchors);
 
     toText(R, grid, e, { dim: DIM });
+    if (dogText) dogSprite(grid, cam, t, S);
     overlays(grid, cam, t, S, anchors);
   },
   hud: (t, e) => ({ year: 2026, spec: e.hud.join(' · '), color: '#ffd9a0', opacity: 0.75 * (1 - ss(2.5, 4.5, t)) }),
