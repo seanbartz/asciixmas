@@ -4,7 +4,7 @@ import { era } from './era.js';
 import { camera, toGrid, rgb } from './grid.js';
 import { GROUND_Y } from './layout.js';
 import { FORM_PIX, SCENE, LAND, hash, clamp, smooth, lerp, onRidge, ridgeD, ridgeSpot } from './world.js';
-import { sky, stars, moon, aurora, hills, ground, house, drawChimney, tree, lamp, deer, deerPoint, sleighPoint, sleigh, dot } from './draw.js';
+import { sky, stars, moon, aurora, hills, ground, house, drawChimney, aboveLine, tree, lamp, deer, deerPoint, sleighPoint, sleigh, dot } from './draw.js';
 
 let SANTA = null;
 import('./santa.js').then(m => { SANTA = m; }).catch(() => {});
@@ -118,7 +118,9 @@ export const finaleChapter = {
       if (t < T.perch) { const u = smooth(T.out, T.perch, t); y = chTop + (1 - u) * 10; pose.fingerNose = 1; }
       else if (t < T.hop) { y = chTop; pose.fingerNose = 1 - smooth(T.perch + 0.6, T.hop, t); pose.mouth = 0.3; hidden = false; }
       else { const u = smooth(T.hop, T.seated, t); x = lerp(chX, seatX, u); y = lerp(chTop, seatY, u) - Math.sin(u * Math.PI) * 6; sc = lerp(chim.s, home.s, u); pose.face = 'right'; hidden = false; }
-      santa(R, x, y, 0.4 * sc, pose);
+      // climbing out, only what's above the rim shows
+      if (hidden) aboveLine(R, chim.top - 0.6, () => santa(R, x, y, 0.4 * sc, pose));
+      else santa(R, x, y, 0.4 * sc, pose);
       drawChimney(R, chim, 0, 1, e.detail);
       if (hidden) {
         for (let i = 0; i < 10; i++) {

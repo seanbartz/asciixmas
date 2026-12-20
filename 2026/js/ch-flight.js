@@ -7,7 +7,7 @@ import {
   YS, T_LAND, T_STOP, T_END, yearAt, yearFloat, leadX, speedAt, X_STOP, FORM_TEXT, FORM_PIX, formCenter,
   feetY, alt, SCENE, LAND, hash, h2, clamp, smooth, lerp, LIGHTS, ridgeSpot, onRidge, ridgeD,
 } from './world.js';
-import { sky, stars, moon, aurora, hills, ground, house, drawChimney, tree, lamp, deer, deerPoint, sleighPoint, sleigh, dot, mul, mixc } from './draw.js';
+import { sky, stars, moon, aurora, hills, ground, house, drawChimney, aboveLine, tree, lamp, deer, deerPoint, sleighPoint, sleigh, dot, mul, mixc } from './draw.js';
 
 let S = null;       // sprites (loaded lazily so a missing file can't break the page)
 let SANTA = null;   // procedural Santa
@@ -465,8 +465,8 @@ function santaOnRoof(R, ts, chim, e, t) {
     }
   };
   if (inFront) {
-    // he's dropping into the chimney: draw him, then the chimney over him
-    draw();
+    // he's dropping into the chimney: draw only what's above its rim, then the chimney over him
+    aboveLine(R, chim.top - 0.6, draw);
     return {
       inFront: true,
       after: () => {

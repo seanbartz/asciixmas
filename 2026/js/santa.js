@@ -158,15 +158,19 @@ export function drawSanta(R, x, y, s = 1, pose = {}) {
     return { S, E, H, fn, isR };
   }
 
-  function drawArm(g, dim, hold) {
+  // part: 'all', 'sleeve' (shoulder to wrist) or 'hand' (cuff, mitten and what it holds)
+  function drawArm(g, dim, hold, part = 'all') {
     const k = dim ? far : (c => c);
     const { S, E, H } = g;
     const fx = H[0] - E[0], fy = H[1] - E[1], fl = Math.hypot(fx, fy) || 1;
     const ux = fx / fl, uy = fy / fl;
-    R.capsule(S[0], S[1], E[0], E[1], 2.5, k(P.red), A);
-    R.capsule(E[0], E[1], H[0] - ux * 0.7, H[1] - uy * 0.7, 2.25, k(P.red), A);
-    // sleeve highlight
-    if (!dim) R.capsule(S[0] - 0.3, S[1] - 0.2, E[0] - 0.3, E[1] - 0.3, 0.7, P.redL, 0.35 * A);
+    if (part !== 'hand') {
+      R.capsule(S[0], S[1], E[0], E[1], 2.5, k(P.red), A);
+      R.capsule(E[0], E[1], H[0] - ux * 0.7, H[1] - uy * 0.7, 2.25, k(P.red), A);
+      // sleeve highlight
+      if (!dim) R.capsule(S[0] - 0.3, S[1] - 0.2, E[0] - 0.3, E[1] - 0.3, 0.7, P.redL, 0.35 * A);
+    }
+    if (part === 'sleeve') return;
     // fur cuff
     R.capsule(H[0] - ux * 1.5, H[1] - uy * 1.5, H[0] - ux * 0.75, H[1] - uy * 0.75, 2.55, k(P.fur), A);
     // mitten, then whatever it holds, then the thumb wrapped around it
@@ -274,6 +278,7 @@ export function drawSanta(R, x, y, s = 1, pose = {}) {
   }
 
   // ---------- body ----------
+  const unleaned = R.M.slice();   // arm geometry already has the lean in it
   R.push();
   if (lean) { R.translate(0, hipY); const m = R.M; m[2] -= m[0] * lean; m[3] -= m[1] * lean; R.translate(0, -hipY); }
   const by = oy;
@@ -319,6 +324,8 @@ export function drawSanta(R, x, y, s = 1, pose = {}) {
   if (soot > 0.01) for (const [sx, sy2, rx, ry] of SOOT_SPOTS)
     ell(R, sx * (side ? 0.8 : 1) + (side ? 0.6 : 0), sy2 + by, rx, ry, P.soot, 0.55 * soot * A);
   anchors.belly = WL(bcx, bcy);
+
+  if (side) { R.push(); R.M = unleaned.slice(); drawArm(gR, false, pose.holdR, 'sleeve'); R.pop(); }
 
   // ---------- head ----------
   const nod = pose.nod || 0;
@@ -438,9 +445,10 @@ export function drawSanta(R, x, y, s = 1, pose = {}) {
   R.pop();
   R.pop(); // lean
 
-  // arms in front
+  // arms in front; in side view the near sleeve went on before the head (the beard is in front of
+  // his shoulders) and only the hand goes over it, so a cookie or a finger reaches his face
   if (!side) { drawArm(gL, false, pose.holdL); drawArm(gR, false, pose.holdR); }
-  else drawArm(gR, false, pose.holdR);
+  else drawArm(gR, false, pose.holdR, 'hand');
 
   anchors.handL = W(...gL.H);
   anchors.handR = W(...gR.H);
