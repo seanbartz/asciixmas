@@ -1436,7 +1436,7 @@ function hoText(R, t, cam, portrait, anchors) {
 // A golden-brown dog lying down, facing the fireplace, in a red Christmas collar. Asleep, his
 // chin rests on his front paws and his side rises and falls; awake, his head comes up to watch
 // Santa, his tail thumps the rug and he pants. The HO HO HOs make his ears jump.
-const DOG = { x: 13.8, y: 3.9, k: 1.15 };   // on the rug, right of the hearth, where you can see him
+const DOG = { x: 10.8, y: 4.6, k: 1.3 };    // on the rug in front of the hearth, clear of Santa
 function dogAwake(t) {
   return ss(T.land + 0.05, T.land + 0.4, t) * (1 - ss(35.8, 36.6, t)) + 0.5 * bump(t, HO_T[0], HO_T[0] + 0.7);
 }
@@ -1549,7 +1549,7 @@ function overlays(grid, cam, t, S, anchors) {
   // the dog's Zzz
   if (dogAwake(t) < 0.1) for (let i = 0; i < 3; i++) {
     const ph = fract(t * 0.35 + i / 3);
-    put(DOG.x - 3.0 + ph * 2.2 + Math.sin(ph * 6 + i) * 0.4, DOG.y - 3.2 - ph * 5, ph < 0.5 ? 'z' : 'Z', [0.85, 0.85, 1.0], 0.9 * Math.sin(ph * Math.PI));
+    put(DOG.x - 2.6 * DOG.k + ph * 2.2 + Math.sin(ph * 6 + i) * 0.4, DOG.y - 2.8 * DOG.k - ph * 5, ph < 0.5 ? 'z' : 'Z', [0.85, 0.85, 1.0], 0.9 * Math.sin(ph * Math.PI));
   }
   // star on the tree
   if (Math.sin(t * 2.4) > 0.6) put(TREE.x, TREE_TOP - 0.8, '✦', [1, 1, 0.85]);
@@ -1641,8 +1641,9 @@ export const interiorChapter = {
     tableCandle(R, t);
     tableDynamic(R, st);
     crumbs(R, t);
-    dog(R, t, S);
     if (S.vis && !S.inFire) anchors = drawSantaNow(R, S);
+    // the dog lies nearer to us than Santa ever stands, so he goes in front
+    dog(R, t, S);
     // soot clouds
     puff(R, t, T.land, 0, -1.2, 34, 1, 10, [0.32, 0.29, 0.28]);
     puff(R, t, T.rise + 0.15, 0, -3, 22, 0.7, 30, [0.3, 0.27, 0.26], 0.45);
