@@ -263,6 +263,17 @@ function houseDepth(R, h, X, gy, wallTop, ridgeY, wall, roof, snow, D, f, e, t) 
   }
 }
 
+// Draw fn() but keep everything it paints at or below world height wy off the picture (Santa
+// climbing in or out of a chimney: nothing of him may show below its rim, beside or under it).
+export function aboveLine(R, wy, fn) {
+  const row = Math.max(0, Math.ceil((wy - R.y0) / R.uy)), o = row * R.w;
+  if (o >= R.w * R.h) { fn(); return; }
+  const keep = [R.r.slice(o), R.g.slice(o), R.b.slice(o), R.m ? R.m.slice(o) : null];
+  fn();
+  R.r.set(keep[0], o); R.g.set(keep[1], o); R.b.set(keep[2], o);
+  if (keep[3]) R.m.set(keep[3], o);
+}
+
 export function drawChimney(R, c, ridgeY, dim, D) {
   if (c.base !== undefined) ridgeY = c.base - 3;
   const brick = mul([0.5, 0.18, 0.12], dim);
