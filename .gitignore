@@ -1,0 +1,2 @@
+# Rendered videos are shared as files or release downloads, not kept in git
+*.mp4
