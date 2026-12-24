@@ -1,0 +1,2294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>asciixmas, the 1989 original — Larry Bartz, December 1989</title>
+<meta name="description" content="Larry Bartz's ASCII character-based monochrome Christmas card for the terminal, exactly as he posted it to Usenet in December 1989, running in your browser.">
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #161616; }
+  body {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #888;
+    overflow: hidden;
+  }
+
+  /* the terminal */
+  #crt {
+    position: relative;
+    background: var(--bg, #000);
+    padding: 1.2em 1.5em;
+    border: 0.6em solid #2b2b2b;
+    border-radius: 1.2em;
+    box-shadow: 0 0 0 2px #0b0b0b, 0 1.5em 4em rgba(0,0,0,.7), inset 0 0 3em rgba(0,0,0,.9);
+    transition: background .4s;
+  }
+  #screen {
+    display: grid;
+    grid-template-columns: repeat(80, 1ch);
+    grid-auto-rows: 1.2em;
+    line-height: 1.2em;
+    font-family: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
+    white-space: pre;
+    user-select: none;
+    text-shadow: 0 0 0.3em;
+  }
+  #screen span { display: block; overflow: visible; }
+  /* the terminal's cursor: a blinking block wherever curses last left it */
+  #screen.cursor span.cur { animation: cursorblink 1.06s steps(1) infinite; }
+  @keyframes cursorblink { 0% { box-shadow: inset 0 0 0 1em currentColor; } 50% { box-shadow: none; } }
+  /* faint scanlines */
+  #crt::after {
+    content: ""; position: absolute; inset: 0; border-radius: 0.6em; pointer-events: none;
+    background: repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,0) 0.4em, rgba(0,0,0,.18) 0.6em);
+  }
+
+  /* controls */
+  #bar { display: flex; gap: 1.2em; align-items: center; margin-top: 14px; flex-wrap: wrap; justify-content: center; }
+  #bar label { display: flex; gap: .4em; align-items: center; }
+  #bar select, #bar button {
+    font: inherit; color: #bbb; background: #222; border: 1px solid #3a3a3a; border-radius: 6px; padding: 2px 8px;
+  }
+  #bar button { cursor: pointer; }
+  #bar button:hover, #bar select:hover { border-color: #666; }
+  #credit { margin-top: 6px; font-size: 12px; color: #666; }
+  #credit a { color: #777; }
+
+  dialog {
+    max-width: 34em; background: #1d1d1d; color: #ccc; border: 1px solid #444; border-radius: 10px; padding: 1.4em 1.8em;
+  }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog pre { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; color: #9c9; white-space: pre-wrap; }
+  dialog a { color: #8bf; }
+  dialog code { color: #eee; }
+  #endbar { display: flex; visibility: hidden; gap: .8em; margin-top: 10px; justify-content: center; flex-wrap: wrap; }
+  #endbar.show { visibility: visible; animation: fadein 1.2s; }
+  #endbar button {
+    font: inherit; color: #cfc; background: #1b2a1b; border: 1px solid #3f6a3f; border-radius: 6px; padding: 3px 12px; cursor: pointer;
+  }
+  #endbar button:hover { border-color: #8c8; }
+  @keyframes fadein { from { opacity: 0 } to { opacity: 1 } }
+  dialog.wide { max-width: min(92vw, 90ch); width: 92vw; }
+  dialog.wide pre { max-height: 68vh; overflow: auto; font-size: 12px; line-height: 1.35; white-space: pre; color: #bdb; background: #111; padding: .8em 1em; border-radius: 6px; }
+  dialog .row { display: flex; justify-content: space-between; align-items: center; gap: 1em; }
+</style>
+</head>
+<body>
+
+<div id="crt"><div id="screen" class="cursor" aria-label="Animated ASCII art Christmas card: reindeer fly in over a blinking tree. Season's Greetings, Happy Holidays." role="img"></div></div>
+
+<div id="bar">
+  <button id="replay" title="Run it again (R)">↻ Replay</button>
+  <label>Line speed
+    <select id="baud">
+      <option value="300">300 bps</option>
+      <option value="1200">1200 bps</option>
+      <option value="2400">2400 bps</option>
+      <option value="4800">4800 bps</option>
+      <option value="9600" selected>9600 bps</option>
+      <option value="19200">19200 bps</option>
+      <option value="38400">38400 bps</option>
+    </select>
+  </label>
+  <label>Screen
+    <select id="theme">
+      <option value="green" selected>green phosphor</option>
+      <option value="amber">amber phosphor</option>
+      <option value="white">white phosphor</option>
+    </select>
+  </label>
+  <label title="Larry: “This really looks a lot better if you can turn off your cursor before execution.”">
+    <input type="checkbox" id="cursorBox" checked> Cursor
+  </label>
+  <button id="aboutBtn">About</button>
+</div>
+<div id="endbar">
+  <button id="codeBtn">&#128196; View the 1989 Unix code</button>
+  <button id="lyricsBtn">&#9835; View just the song lyrics</button>
+  <button id="shareBtn">&#127873; Share this card</button>
+</div>
+<div id="credit">asciixmas &middot; Larry Bartz &middot; Indianapolis, December 1989 &middot; the original, as posted to Usenet &middot; <a href="../">the PDCurses version</a></div>
+
+<dialog id="about">
+  <h2 style="margin-top:0">asciixmas, the 1989 original</h2>
+  <p>December 1989 &middot; Larry Bartz &middot; Indianapolis, IN</p>
+<pre>I'm dreaming of an ascii character-based monochrome Christmas,
+Just like the one's I used to know!
+Via a full duplex communications channel,
+At 9600 bits per second,
+Even though it's kinda slow.
+
+I'm dreaming of an ascii character-based monochrome Christmas,
+With ev'ry C program I write!
+May your screen be merry and bright!
+And may all your Christmases be amber or green,
+(for reduced eyestrain and improved visibility)!</pre>
+  <p>This is the program as Larry posted it to the Usenet newsgroup comp.sources.misc on
+  December 17, 1989 (Volume 9, Issue 67), &ldquo;my Christmas gift to the netlanders from whom I've
+  learned so much.&rdquo; The <a href="../">main version</a> follows the later PDCurses port.</p>
+  <p>As in 1989 it is monochrome, it has no timed pauses in the animation (the reindeer gallop and the
+  lights twinkle as fast as the characters can travel down the line), it runs over and over, and
+  <b>DEL</b> quits. The cursor sits after &ldquo;DEL to quit&rdquo; in the corner, where the program parks it
+  after every update. The card is from the family, using the alternate <code>FROMWHO</code> Larry left
+  commented out in the source.</p>
+  <p>Keys: <b>Delete</b>, <b>Backspace</b> or <b>Ctrl+C</b> quit; <b>R</b> runs it again.<br>
+  URL options: <code>?baud=2400</code>, <code>?screen=amber</code>, <code>?cursor=off</code>,
+  <code>?noloop</code> (&ldquo;For the Scrooges out there among you who don't want this thing to loop
+  forever&rdquo;), <code>?from=Your%20Name</code>.</p>
+  <form method="dialog" style="text-align:right"><button>Close</button></form>
+</dialog>
+
+<dialog id="lyrics">
+  <h2 style="margin-top:0">asciixmas</h2>
+  <p>From the comment at the top of the source &middot; December 1989 &middot; Larry Bartz &middot; Indianapolis, IN</p>
+<pre>I'm dreaming of an ascii character-based monochrome Christmas,
+Just like the one's I used to know!
+Via a full duplex communications channel,
+At 9600 bits per second,
+Even though it's kinda slow.
+
+I'm dreaming of an ascii character-based monochrome Christmas,
+With ev'ry C program I write!
+May your screen be merry and bright!
+And may all your Christmases be amber or green,
+(for reduced eyestrain and improved visibility)!</pre>
+  <form method="dialog" style="text-align:right"><button>Close</button></form>
+</dialog>
+
+<dialog id="share">
+  <h2 style="margin-top:0">Share this card</h2>
+  <p>Send a friend a link to the 1989 asciixmas. Optionally put your own name on it; it replaces the
+  <code>FROMWHO</code> line at the bottom of the card, which will read &ldquo;From <em>your name</em>&rdquo;.</p>
+  <label style="display:block">FROMWHO:
+    <input id="fromInput" type="text" maxlength="61" placeholder="leave blank for Larry's family"
+      style="width:100%;box-sizing:border-box;margin-top:.3em;font:inherit;color:#ddd;background:#111;border:1px solid #444;border-radius:6px;padding:4px 8px">
+  </label>
+  <p style="margin-bottom:.3em">Link:</p>
+  <input id="shareUrl" type="text" readonly aria-label="Shareable link"
+    style="width:100%;box-sizing:border-box;font:12px ui-monospace,Menlo,Consolas,monospace;color:#9c9;background:#111;border:1px solid #444;border-radius:6px;padding:4px 8px">
+  <div class="row" style="margin-top:1em">
+    <span id="copyMsg" style="color:#9c9" aria-live="polite"></span>
+    <span><button id="copyBtn" type="button">Copy link</button>
+    <button type="button" onclick="this.closest('dialog').close()">Close</button></span>
+  </div>
+</dialog>
+
+<dialog id="code" class="wide">
+  <div class="row"><h2 style="margin:0">asciixmas.c</h2>
+  <a id="codeDl" download="asciixmas.c" href="#">download</a></div>
+  <p>The C source exactly as Larry posted it to comp.sources.misc on December 17, 1989
+  (<a href="https://www.tuhs.org/Usenet/comp.sources.misc/1989-December/001188.html">Volume 9, Issue 67</a>).
+  Compile with <code>cc -O asciixmas.c -lcurses -o asciixmas -s</code>.</p>
+  <pre id="codeText" tabindex="0"></pre>
+  <form method="dialog" style="text-align:right"><button>Close</button></form>
+</dialog>
+
+<script type="text/plain" id="csrc">/******************************************************************************/
+/* asciixmas                                                                  */
+/* December 1989             Larry Bartz           Indianapolis, IN           */
+/*                                                                            */
+/*                                                                            */
+/* I'm dreaming of an ascii character-based monochrome Christmas,             */
+/* Just like the one's I used to know!                                        */
+/* Via a full duplex communications channel,                                  */
+/* At 9600 bits per second,                                                   */
+/* Even though it's kinda slow.                                               */
+/*                                                                            */
+/* I'm dreaming of an ascii character-based monochrome Christmas,             */
+/* With ev'ry C program I write!                                              */
+/* May your screen be merry and bright!                                       */
+/* And may all your Christmases be amber or green,                            */
+/* (for reduced eyestrain and improved visibility)!                           */
+/*                                                                            */
+/*                                                                            */
+/*                                                                            */
+/*                                                                            */
+/*                                                                            */
+/* IMPLEMENTATION                                                             */
+/*                                                                            */
+/* Feel free to modify the defined string FROMWHO to reflect you, your        */
+/* organization, your site, whatever.                                         */
+/*                                                                            */
+/* This really looks a lot better if you can turn off your cursor before      */
+/* execution. I wanted to do that here but very few termcap entries or        */
+/* terminfo definitions have the appropriate string defined. If you know      */
+/* the string(s) for the terminal(s) you use or which your site supports,     */
+/* you could call asciixmas from within a shell in which you issue the        */
+/* string to the terminal. The cursor is distracting but it doesn't really    */
+/* ruin the show.                                                             */
+/*                                                                            */
+/* At our site, we invoke this for our users just after login and the         */
+/* determination of terminal type.                                            */
+/*                                                                            */
+/*                                                                            */
+/* PORTABILITY                                                                */
+/*                                                                            */
+/* I wrote this using only the very simplest curses functions so that it      */
+/* might be the most portable. I was personally able to test on five          */
+/* different cpu/UNIX combinations.                                           */
+/*                                                                            */
+/*                                                                            */
+/* COMPILE                                                                    */
+/*                                                                            */
+/* usually this:                                                              */
+/*                                                                            */
+/* cc -O asciixmas.c -lcurses -o asciixmas -s                                 */
+/*                                                                            */
+/*                                                                            */
+/* Zilog S8000 models 11, 21, 31, etc with ZEUS variant of SYSTEM III         */
+/* maybe other SYSTEM III also:                                               */
+/*                                                                            */
+/* cc asciixmas.c -lcurses -ltermlib -o asciixmas -s                          */
+/*                                                                            */
+/* as above with optional "peephole optimizer" installed:                     */
+/*                                                                            */
+/* cc -O asciixmas.c -lcurses -ltermlib -o asciixmas -s                       */
+/*                                                                            */
+/*                                                                            */
+/* Zilog S8000 models 32, 130 with WE32100 chip and SYS V, REL2               */
+/* maybe 3B2 also?                                                            */
+/*                                                                            */
+/* cc -f -O -K sd asciixmas.c -lcurses -o asciixmas -s                        */
+/*                                                                            */
+/*                                                                            */
+/* Pyramid, Sequent, any other "dual universe" types compile and execute      */
+/* under either universe. The compile line for the ucb universe (as you       */
+/* might expect) is the same as for SYS III UNIX:                             */
+/*                                                                            */
+/* cc -O asciixmas.c -lcurses -ltermlib -o asciixmas -s                       */
+/*                                                                            */
+/* The above compile will also hold true for other BSD systems. (I hope)      */
+/*                                                                            */
+/*                                                                            */
+/*                                                                            */
+/*                                                                            */
+/* For the Scrooges out there among you who don't want this thing to loop     */
+/* forever (or until the user hits DEL), insert this into your compile        */
+/* line just after "cc" :                                                     */
+/*                                                                            */
+/* -DNOLOOP                                                                   */
+/*                                                                            */
+/* like so:                                                                   */
+/*                                                                            */
+/* cc -DNOLOOP -O asciixmas.c -lcurses -o asciixmas -s                        */
+/*                                                                            */
+/*                                                                            */
+/*                                                                            */
+/******************************************************************************/
+
+#include <curses.h>
+#include <signal.h>
+
+#define FROMWHO "I N F O R M A T I O N  S Y S T E M S  D I V I S I O N"
+/* #define FROMWHO "from  L A R R Y,  C O L L E E N,  S E A N,  &  H A L E Y" */
+
+int y_pos, x_pos; 
+
+WINDOW
+       *treescrn, *treescrn2,*treescrn3, *treescrn4,*treescrn5, *treescrn6,
+       *treescrn7, *treescrn8,
+       *dotdeer0,
+       *stardeer0,
+       *lildeer0, *lildeer1, *lildeer2, *lildeer3,
+       *middeer0, *middeer1, *middeer2, *middeer3,
+       *bigdeer0, *bigdeer1, *bigdeer2, *bigdeer3, *bigdeer4,
+       *lookdeer0, *lookdeer1, *lookdeer2, *lookdeer3, *lookdeer4,
+       *w_holiday,
+       *w_del_msg;
+
+main()
+{
+ void done();
+ int loopy;
+
+  initscr();
+  noecho();
+  nonl();
+  refresh();
+  signal(SIGINT,done);
+  signal(SIGHUP,done);
+  signal(SIGTERM,done);
+  signal(SIGQUIT,done);
+
+
+
+  treescrn = newwin(16,27,3,53);
+  treescrn2 = newwin(16,27,3,53);
+  treescrn3 = newwin(16,27,3,53);
+  treescrn4 = newwin(16,27,3,53);
+  treescrn5 = newwin(16,27,3,53);
+  treescrn6 = newwin(16,27,3,53);
+  treescrn7 = newwin(16,27,3,53);
+  treescrn8 = newwin(16,27,3,53);
+
+  dotdeer0 = newwin(3,71,0,8);
+
+  stardeer0 = newwin(4,56,0,8);
+
+  lildeer0 = newwin(7,53,0,8);
+  lildeer1 = newwin(2,4,0,0);
+  lildeer2 = newwin(2,4,0,0);
+  lildeer3 = newwin(2,4,0,0);
+
+  middeer0 = newwin(15,42,0,8);
+  middeer1 = newwin(3,7,0,0);
+  middeer2 = newwin(3,7,0,0);
+  middeer3 = newwin(3,7,0,0);
+
+  bigdeer0 = newwin(10,23,0,0);
+  bigdeer1 = newwin(10,23,0,0);
+  bigdeer2 = newwin(10,23,0,0);
+  bigdeer3 = newwin(10,23,0,0);
+  bigdeer4 = newwin(10,23,0,0);
+
+  lookdeer0 = newwin(10,25,0,0);
+  lookdeer1 = newwin(10,25,0,0);
+  lookdeer2 = newwin(10,25,0,0);
+  lookdeer3 = newwin(10,25,0,0);
+  lookdeer4 = newwin(10,25,0,0);
+
+  w_holiday = newwin(1,26,3,27);
+
+  w_del_msg = newwin(1,12,23,68);
+
+  mvwaddstr(w_del_msg,0,0,"DEL to quit");
+
+  mvwaddstr(w_holiday,0,0,"H A P P Y  H O L I D A Y S");
+
+  /* set up the windows for our various reindeer */
+
+  /* lildeer1 */
+  mvwaddch(lildeer1,0,0,'V');
+  mvwaddch(lildeer1,1,0,'@');
+  mvwaddch(lildeer1,1,1,'<');
+  mvwaddch(lildeer1,1,2,'>');
+  mvwaddch(lildeer1,1,3,'~');
+
+  /* lildeer2 */
+  mvwaddch(lildeer2,0,0,'V');
+  mvwaddch(lildeer2,1,0,'@');
+  mvwaddch(lildeer2,1,1,'|');
+  mvwaddch(lildeer2,1,2,'|');
+  mvwaddch(lildeer2,1,3,'~');
+
+  /* lildeer3 */
+  mvwaddch(lildeer3,0,0,'V');
+  mvwaddch(lildeer3,1,0,'@');
+  mvwaddch(lildeer3,1,1,'>');
+  mvwaddch(lildeer3,1,2,'<');
+  mvwaddch(lildeer2,1,3,'~');
+
+
+  /* middeer1 */
+  mvwaddch(middeer1,0,2,'y');
+  mvwaddch(middeer1,0,3,'y');
+  mvwaddch(middeer1,1,2,'0');
+  mvwaddch(middeer1,1,3,'(');
+  mvwaddch(middeer1,1,4,'=');
+  mvwaddch(middeer1,1,5,')');
+  mvwaddch(middeer1,1,6,'~');
+  mvwaddch(middeer1,2,3,'\\');
+  mvwaddch(middeer1,2,4,'/');
+
+  /* middeer2 */
+  mvwaddch(middeer2,0,2,'y');
+  mvwaddch(middeer2,0,3,'y');
+  mvwaddch(middeer2,1,2,'0');
+  mvwaddch(middeer2,1,3,'(');
+  mvwaddch(middeer2,1,4,'=');
+  mvwaddch(middeer2,1,5,')');
+  mvwaddch(middeer2,1,6,'~');
+  mvwaddch(middeer2,2,3,'|');
+  mvwaddch(middeer2,2,5,'|');
+
+  /* middeer3 */
+  mvwaddch(middeer3,0,2,'y');
+  mvwaddch(middeer3,0,3,'y');
+  mvwaddch(middeer3,1,2,'0');
+  mvwaddch(middeer3,1,3,'(');
+  mvwaddch(middeer3,1,4,'=');
+  mvwaddch(middeer3,1,5,')');
+  mvwaddch(middeer3,1,6,'~');
+  mvwaddch(middeer3,2,2,'/');
+  mvwaddch(middeer3,2,6,'\\');
+
+
+  /* bigdeer1 */
+  mvwaddch(bigdeer1,0,17,'\\');
+  mvwaddch(bigdeer1,0,18,'/');
+  mvwaddch(bigdeer1,0,20,'\\');
+  mvwaddch(bigdeer1,0,21,'/');
+  mvwaddch(bigdeer1,1,18,'\\');
+  mvwaddch(bigdeer1,1,20,'/');
+  mvwaddch(bigdeer1,2,19,'|');
+  mvwaddch(bigdeer1,2,20,'_');
+  mvwaddch(bigdeer1,3,18,'/');
+  mvwaddch(bigdeer1,3,19,'^');
+  mvwaddch(bigdeer1,3,20,'0');
+  mvwaddch(bigdeer1,3,21,'\\');
+  mvwaddch(bigdeer1,4,17,'/');
+  mvwaddch(bigdeer1,4,18,'/');
+  mvwaddch(bigdeer1,4,19,'\\');
+  mvwaddch(bigdeer1,4,22,'\\');
+  mvwaddstr(bigdeer1,5,7,"^~~~~~~~~//  ~~U");
+  mvwaddstr(bigdeer1,6,7,"( \\_____( /");
+  mvwaddstr(bigdeer1,7,8,"( )    /");
+  mvwaddstr(bigdeer1,8,9,"\\\\   /");
+  mvwaddstr(bigdeer1,9,11,"\\>/>");
+
+  /* bigdeer2 */
+  mvwaddch(bigdeer2,0,17,'\\');
+  mvwaddch(bigdeer2,0,18,'/');
+  mvwaddch(bigdeer2,0,20,'\\');
+  mvwaddch(bigdeer2,0,21,'/');
+  mvwaddch(bigdeer2,1,18,'\\');
+  mvwaddch(bigdeer2,1,20,'/');
+  mvwaddch(bigdeer2,2,19,'|');
+  mvwaddch(bigdeer2,2,20,'_');
+  mvwaddch(bigdeer2,3,18,'/');
+  mvwaddch(bigdeer2,3,19,'^');
+  mvwaddch(bigdeer2,3,20,'0');
+  mvwaddch(bigdeer2,3,21,'\\');
+  mvwaddch(bigdeer2,4,17,'/');
+  mvwaddch(bigdeer2,4,18,'/');
+  mvwaddch(bigdeer2,4,19,'\\');
+  mvwaddch(bigdeer2,4,22,'\\');
+  mvwaddstr(bigdeer2,5,7,"^~~~~~~~~//  ~~U");
+  mvwaddstr(bigdeer2,6,7,"(( )____( /");
+  mvwaddstr(bigdeer2,7,7,"( /      |");
+  mvwaddstr(bigdeer2,8,8,"\\/      |");
+  mvwaddstr(bigdeer2,9,9,"|>     |>");
+
+  /* bigdeer3 */
+  mvwaddch(bigdeer3,0,17,'\\');
+  mvwaddch(bigdeer3,0,18,'/');
+  mvwaddch(bigdeer3,0,20,'\\');
+  mvwaddch(bigdeer3,0,21,'/');
+  mvwaddch(bigdeer3,1,18,'\\');
+  mvwaddch(bigdeer3,1,20,'/');
+  mvwaddch(bigdeer3,2,19,'|');
+  mvwaddch(bigdeer3,2,20,'_');
+  mvwaddch(bigdeer3,3,18,'/');
+  mvwaddch(bigdeer3,3,19,'^');
+  mvwaddch(bigdeer3,3,20,'0');
+  mvwaddch(bigdeer3,3,21,'\\');
+  mvwaddch(bigdeer3,4,17,'/');
+  mvwaddch(bigdeer3,4,18,'/');
+  mvwaddch(bigdeer3,4,19,'\\');
+  mvwaddch(bigdeer3,4,22,'\\');
+  mvwaddstr(bigdeer3,5,7,"^~~~~~~~~//  ~~U");
+  mvwaddstr(bigdeer3,6,6,"( ()_____( /");
+  mvwaddstr(bigdeer3,7,6,"/ /       /");
+  mvwaddstr(bigdeer3,8,5,"|/          \\");
+  mvwaddstr(bigdeer3,9,5,"/>           \\>");
+
+  /* bigdeer4 */
+  mvwaddch(bigdeer4,0,17,'\\');
+  mvwaddch(bigdeer4,0,18,'/');
+  mvwaddch(bigdeer4,0,20,'\\');
+  mvwaddch(bigdeer4,0,21,'/');
+  mvwaddch(bigdeer4,1,18,'\\');
+  mvwaddch(bigdeer4,1,20,'/');
+  mvwaddch(bigdeer4,2,19,'|');
+  mvwaddch(bigdeer4,2,20,'_');
+  mvwaddch(bigdeer4,3,18,'/');
+  mvwaddch(bigdeer4,3,19,'^');
+  mvwaddch(bigdeer4,3,20,'0');
+  mvwaddch(bigdeer4,3,21,'\\');
+  mvwaddch(bigdeer4,4,17,'/');
+  mvwaddch(bigdeer4,4,18,'/');
+  mvwaddch(bigdeer4,4,19,'\\');
+  mvwaddch(bigdeer4,4,22,'\\');
+  mvwaddstr(bigdeer4,5,7,"^~~~~~~~~//  ~~U");
+  mvwaddstr(bigdeer4,6,6,"( )______( /");
+  mvwaddstr(bigdeer4,7,5,"(/          \\");
+  mvwaddstr(bigdeer4,8,0,"v___=             ----^");
+
+
+  /* lookdeer1 */
+  mvwaddstr(lookdeer1,0,16,"\\/     \\/");
+  mvwaddstr(lookdeer1,1,17,"\\Y/ \\Y/");
+  mvwaddstr(lookdeer1,2,19,"\\=/");
+  mvwaddstr(lookdeer1,3,17,"^\\o o/^");
+  mvwaddstr(lookdeer1,4,17,"//( )");
+  mvwaddstr(lookdeer1,5,7,"^~~~~~~~~// \\O/");
+  mvwaddstr(lookdeer1,6,7,"( \\_____( /");
+  mvwaddstr(lookdeer1,7,8,"( )    /");
+  mvwaddstr(lookdeer1,8,9,"\\\\   /");
+  mvwaddstr(lookdeer1,9,11,"\\>/>");
+
+  /* lookdeer2 */
+  mvwaddstr(lookdeer2,0,16,"\\/     \\/");
+  mvwaddstr(lookdeer2,1,17,"\\Y/ \\Y/");
+  mvwaddstr(lookdeer2,2,19,"\\=/");
+  mvwaddstr(lookdeer2,3,17,"^\\o o/^");
+  mvwaddstr(lookdeer2,4,17,"//( )");
+  mvwaddstr(lookdeer2,5,7,"^~~~~~~~~// \\O/");
+  mvwaddstr(lookdeer2,6,7,"(( )____( /");
+  mvwaddstr(lookdeer2,7,7,"( /      |");
+  mvwaddstr(lookdeer2,8,8,"\\/      |");
+  mvwaddstr(lookdeer2,9,9,"|>     |>");
+
+  /* lookdeer3 */
+  mvwaddstr(lookdeer3,0,16,"\\/     \\/");
+  mvwaddstr(lookdeer3,1,17,"\\Y/ \\Y/");
+  mvwaddstr(lookdeer3,2,19,"\\=/");
+  mvwaddstr(lookdeer3,3,17,"^\\o o/^");
+  mvwaddstr(lookdeer3,4,17,"//( )");
+  mvwaddstr(lookdeer3,5,7,"^~~~~~~~~// \\O/");
+  mvwaddstr(lookdeer3,6,6,"( ()_____( /");
+  mvwaddstr(lookdeer3,7,6,"/ /       /");
+  mvwaddstr(lookdeer3,8,5,"|/          \\");
+  mvwaddstr(lookdeer3,9,5,"/>           \\>");
+
+  /* lookdeer4 */
+  mvwaddstr(lookdeer4,0,16,"\\/     \\/");
+  mvwaddstr(lookdeer4,1,17,"\\Y/ \\Y/");
+  mvwaddstr(lookdeer4,2,19,"\\=/");
+  mvwaddstr(lookdeer4,3,17,"^\\o o/^");
+  mvwaddstr(lookdeer4,4,17,"//( )");
+  mvwaddstr(lookdeer4,5,7,"^~~~~~~~~// \\O/");
+  mvwaddstr(lookdeer4,6,6,"( )______( /");
+  mvwaddstr(lookdeer4,7,5,"(/          \\");
+  mvwaddstr(lookdeer4,8,0,"v___=             ----^");
+
+
+
+  /***********************************************/
+
+  while(1)
+  {
+    clear();
+    werase(treescrn);
+    touchwin(treescrn);
+    werase(treescrn2);
+    touchwin(treescrn2);
+    werase(treescrn8);
+    touchwin(treescrn8);
+    refresh();
+    sleep(1);
+    boxit();
+    del_msg();
+    sleep(1);
+    seas();
+    del_msg();
+    sleep(1);
+    greet();
+    del_msg();
+    sleep(1);
+    fromwho();
+    del_msg();
+    sleep(1);
+    tree();
+    sleep(1);
+    balls();
+    sleep(1);
+    star();
+    sleep(1);
+    strng1();
+    strng2();
+    strng3();
+    strng4();
+    strng5();
+
+
+  /* set up the windows for our blinking trees */
+  /* **************************************** */
+  /* treescrn3 */
+
+               overwrite(treescrn, treescrn3);
+
+             /*balls*/
+               mvwaddch(treescrn3, 4, 18, ' ');
+               mvwaddch(treescrn3, 7, 6, ' ');
+               mvwaddch(treescrn3, 8, 19, ' ');
+               mvwaddch(treescrn3, 11, 22, ' ');
+             
+             /*star*/
+               mvwaddch(treescrn3, 0, 12, '*');
+             
+             /*strng1*/
+               mvwaddch(treescrn3, 3, 11, ' ');
+             
+             /*strng2*/
+               mvwaddch(treescrn3, 5, 13, ' ');
+               mvwaddch(treescrn3, 6, 10, ' ');
+             
+             /*strng3*/
+               mvwaddch(treescrn3, 7, 16, ' ');
+               mvwaddch(treescrn3, 7, 14, ' ');
+             
+             /*strng4*/
+               mvwaddch(treescrn3, 10, 13, ' ');
+               mvwaddch(treescrn3, 10, 10, ' ');
+               mvwaddch(treescrn3, 11, 8, ' ');
+             
+             /*strng5*/
+               mvwaddch(treescrn3, 11, 18, ' ');
+               mvwaddch(treescrn3, 12, 13, ' ');
+             
+             
+  /* treescrn4 */
+
+               overwrite(treescrn, treescrn4);
+
+             /*balls*/
+               mvwaddch(treescrn4, 3, 9, ' ');
+               mvwaddch(treescrn4, 4, 16, ' ');
+               mvwaddch(treescrn4, 7, 6, ' ');
+               mvwaddch(treescrn4, 8, 19, ' ');
+               mvwaddch(treescrn4, 11, 2, ' ');
+               mvwaddch(treescrn4, 12, 23, ' ');
+             
+             /*star*/
+               wstandout(treescrn4);
+               mvwaddch(treescrn4, 0, 12, '*');
+               wstandend(treescrn4);
+             
+             /*strng1*/
+               mvwaddch(treescrn4, 3, 13, ' ');
+             
+             /*strng2*/
+             
+             /*strng3*/
+               mvwaddch(treescrn4, 7, 15, ' ');
+               mvwaddch(treescrn4, 8, 11, ' ');
+             
+             /*strng4*/
+               mvwaddch(treescrn4, 9, 16, ' ');
+               mvwaddch(treescrn4, 10, 12, ' ');
+               mvwaddch(treescrn4, 11, 8, ' ');
+             
+             /*strng5*/
+               mvwaddch(treescrn4, 11, 18, ' ');
+               mvwaddch(treescrn4, 12, 14, ' ');
+             
+             
+  /* treescrn5 */
+
+               overwrite(treescrn, treescrn5);
+
+             /*balls*/
+               mvwaddch(treescrn5, 3, 15, ' ');
+               mvwaddch(treescrn5, 10, 20, ' ');
+               mvwaddch(treescrn5, 12, 1, ' ');
+             
+             /*star*/
+               mvwaddch(treescrn5, 0, 12, '*');
+             
+             /*strng1*/
+               mvwaddch(treescrn5, 3, 11, ' ');
+             
+             /*strng2*/
+               mvwaddch(treescrn5, 5, 12, ' ');
+             
+             /*strng3*/
+               mvwaddch(treescrn5, 7, 14, ' ');
+               mvwaddch(treescrn5, 8, 10, ' ');
+             
+             /*strng4*/
+               mvwaddch(treescrn5, 9, 15, ' ');
+               mvwaddch(treescrn5, 10, 11, ' ');
+               mvwaddch(treescrn5, 11, 7, ' ');
+             
+             /*strng5*/
+               mvwaddch(treescrn5, 11, 17, ' ');
+               mvwaddch(treescrn5, 12, 13, ' ');
+             
+  /* treescrn6 */
+
+               overwrite(treescrn, treescrn6);
+
+             /*balls*/
+               mvwaddch(treescrn6, 6, 7, ' ');
+               mvwaddch(treescrn6, 7, 18, ' ');
+               mvwaddch(treescrn6, 10, 4, ' ');
+               mvwaddch(treescrn6, 11, 23, ' ');
+             
+             /*star*/
+               wstandout(treescrn6);
+               mvwaddch(treescrn6, 0, 12, '*');
+               wstandend(treescrn6);
+             
+             /*strng1*/
+             
+             /*strng2*/
+               mvwaddch(treescrn6, 5, 11, ' ');
+             
+             /*strng3*/
+               mvwaddch(treescrn6, 7, 13, ' ');
+               mvwaddch(treescrn6, 8, 9, ' ');
+             
+             /*strng4*/
+               mvwaddch(treescrn6, 9, 14, ' ');
+               mvwaddch(treescrn6, 10, 10, ' ');
+               mvwaddch(treescrn6, 11, 6, ' ');
+             
+             /*strng5*/
+               mvwaddch(treescrn6, 11, 16, ' ');
+               mvwaddch(treescrn6, 12, 12, ' ');
+             
+  /* treescrn7 */
+
+               overwrite(treescrn, treescrn7);
+
+             /*balls*/
+               mvwaddch(treescrn7, 3, 15, ' ');
+               mvwaddch(treescrn7, 6, 7, ' ');
+               mvwaddch(treescrn7, 7, 18, ' ');
+               mvwaddch(treescrn7, 10, 4, ' ');
+               mvwaddch(treescrn7, 11, 22, ' ');
+             
+             /*star*/
+               mvwaddch(treescrn7, 0, 12, '*');
+             
+             /*strng1*/
+               mvwaddch(treescrn7, 3, 12, ' ');
+             
+             /*strng2*/
+               mvwaddch(treescrn7, 5, 13, ' ');
+               mvwaddch(treescrn7, 6, 9, ' ');
+             
+             /*strng3*/
+               mvwaddch(treescrn7, 7, 15, ' ');
+               mvwaddch(treescrn7, 8, 11, ' ');
+             
+             /*strng4*/
+               mvwaddch(treescrn7, 9, 16, ' ');
+               mvwaddch(treescrn7, 10, 12, ' ');
+               mvwaddch(treescrn7, 11, 8, ' ');
+             
+             /*strng5*/
+               mvwaddch(treescrn7, 11, 18, ' ');
+               mvwaddch(treescrn7, 12, 14, ' ');
+             
+
+    sleep(1);
+    reindeer();
+
+    touchwin(w_holiday);
+    wrefresh(w_holiday);
+    wrefresh(w_del_msg);
+
+    sleep(1);
+    for(loopy = 0;loopy < 100;loopy++)
+    {
+      blinkit();
+    }
+
+#ifdef NOLOOP
+    done();
+#endif
+
+  }
+}
+
+boxit()
+{
+ int x = 0;
+
+  while(x < 20)
+  {
+    mvaddch(x, 7, '|');
+    ++x;
+  }
+  
+  x = 8;
+
+  while(x < 80)
+  {
+    mvaddch(19, x, '_');
+    ++x;
+  }
+  
+  x = 0;
+
+  while(x < 80)
+  {
+    mvaddch(22, x, '_');
+    ++x;
+  }
+  
+
+}
+
+seas()
+{
+  mvaddch(4, 1, 'S');
+  mvaddch(6, 1, 'E');
+  mvaddch(8, 1, 'A');
+  mvaddch(10, 1, 'S');
+  mvaddch(12, 1, 'O');
+  mvaddch(14, 1, 'N');
+  mvaddch(16, 1, '`');
+  mvaddch(18, 1, 'S');
+
+}
+
+
+greet()
+{
+  mvaddch(3, 5, 'G');
+  mvaddch(5, 5, 'R');
+  mvaddch(7, 5, 'E');
+  mvaddch(9, 5, 'E');
+  mvaddch(11, 5, 'T');
+  mvaddch(13, 5, 'I');
+  mvaddch(15, 5, 'N');
+  mvaddch(17, 5, 'G');
+  mvaddch(19, 5, 'S');
+
+}
+
+
+fromwho()
+{
+  mvaddstr(21, 13, FROMWHO);
+
+}
+
+
+del_msg()
+{
+  mvaddstr(23, 68, "DEL to quit");
+
+  refresh();
+
+}
+
+
+tree()
+{
+  mvwaddch(treescrn, 1, 11, '/');
+  mvwaddch(treescrn, 2, 11, '/');
+  mvwaddch(treescrn, 3, 10, '/');
+  mvwaddch(treescrn, 4, 9, '/');
+  mvwaddch(treescrn, 5, 9, '/');
+  mvwaddch(treescrn, 6, 8, '/');
+  mvwaddch(treescrn, 7, 7, '/');
+  mvwaddch(treescrn, 8, 6, '/');
+  mvwaddch(treescrn, 9, 6, '/');
+  mvwaddch(treescrn, 10, 5, '/');
+  mvwaddch(treescrn, 11, 3, '/');
+  mvwaddch(treescrn, 12, 2, '/');
+
+  mvwaddch(treescrn, 1, 13, '\\');
+  mvwaddch(treescrn, 2, 13, '\\');
+  mvwaddch(treescrn, 3, 14, '\\');
+  mvwaddch(treescrn, 4, 15, '\\');
+  mvwaddch(treescrn, 5, 15, '\\');
+  mvwaddch(treescrn, 6, 16, '\\');
+  mvwaddch(treescrn, 7, 17, '\\');
+  mvwaddch(treescrn, 8, 18, '\\');
+  mvwaddch(treescrn, 9, 18, '\\');
+  mvwaddch(treescrn, 10, 19, '\\');
+  mvwaddch(treescrn, 11, 21, '\\');
+  mvwaddch(treescrn, 12, 22, '\\');
+
+  mvwaddch(treescrn, 4, 10, '_');
+  mvwaddch(treescrn, 4, 14, '_');
+  mvwaddch(treescrn, 8, 7, '_');
+  mvwaddch(treescrn, 8, 17, '_');
+
+  mvwaddstr(treescrn, 13, 0, "//////////// \\\\\\\\\\\\\\\\\\\\\\\\");
+
+  mvwaddstr(treescrn, 14, 11, "| |");
+  mvwaddstr(treescrn, 15, 11, "|_|");
+
+  wrefresh(treescrn);
+  wrefresh(w_del_msg);
+
+}
+
+
+balls()
+{
+
+  overwrite(treescrn, treescrn2);
+
+  mvwaddch(treescrn2, 3, 9, '@');
+  mvwaddch(treescrn2, 3, 15, '@');
+  mvwaddch(treescrn2, 4, 8, '@');
+  mvwaddch(treescrn2, 4, 16, '@');
+  mvwaddch(treescrn2, 5, 7, '@');
+  mvwaddch(treescrn2, 5, 17, '@');
+  mvwaddch(treescrn2, 7, 6, '@');
+  mvwaddch(treescrn2, 7, 18, '@');
+  mvwaddch(treescrn2, 8, 5, '@');
+  mvwaddch(treescrn2, 8, 19, '@');
+  mvwaddch(treescrn2, 10, 4, '@');
+  mvwaddch(treescrn2, 10, 20, '@');
+  mvwaddch(treescrn2, 11, 2, '@');
+  mvwaddch(treescrn2, 11, 22, '@');
+  mvwaddch(treescrn2, 12, 1, '@');
+  mvwaddch(treescrn2, 12, 23, '@');
+
+  wrefresh(treescrn2);
+  wrefresh(w_del_msg);
+}
+
+
+star()
+{
+  wstandout(treescrn2);
+  mvwaddch(treescrn2, 0, 12, '*');
+  wstandend(treescrn2);
+
+  wrefresh(treescrn2);
+  wrefresh(w_del_msg);
+}
+
+
+strng1()
+{
+  mvwaddch(treescrn2, 3, 13, '\'');
+  mvwaddch(treescrn2, 3, 12, ':');
+  mvwaddch(treescrn2, 3, 11, '.');
+
+  wrefresh(treescrn2);
+  wrefresh(w_del_msg);
+}
+
+
+strng2()
+{
+  mvwaddch(treescrn2, 5, 14, '\'');
+  mvwaddch(treescrn2, 5, 13, ':');
+  mvwaddch(treescrn2, 5, 12, '.');
+  mvwaddch(treescrn2, 5, 11, ',');
+  mvwaddch(treescrn2, 6, 10, '\'');
+  mvwaddch(treescrn2, 6, 9, ':');
+
+  wrefresh(treescrn2);
+  wrefresh(w_del_msg);
+}
+
+
+strng3()
+{
+  mvwaddch(treescrn2, 7, 16, '\'');
+  mvwaddch(treescrn2, 7, 15, ':');
+  mvwaddch(treescrn2, 7, 14, '.');
+  mvwaddch(treescrn2, 7, 13, ',');
+  mvwaddch(treescrn2, 8, 12, '\'');
+  mvwaddch(treescrn2, 8, 11, ':');
+  mvwaddch(treescrn2, 8, 10, '.');
+  mvwaddch(treescrn2, 8, 9, ',');
+
+  wrefresh(treescrn2);
+  wrefresh(w_del_msg);
+}
+
+
+strng4()
+{
+  mvwaddch(treescrn2, 9, 17, '\'');
+  mvwaddch(treescrn2, 9, 16, ':');
+  mvwaddch(treescrn2, 9, 15, '.');
+  mvwaddch(treescrn2, 9, 14, ',');
+  mvwaddch(treescrn2, 10, 13, '\'');
+  mvwaddch(treescrn2, 10, 12, ':');
+  mvwaddch(treescrn2, 10, 11, '.');
+  mvwaddch(treescrn2, 10, 10, ',');
+  mvwaddch(treescrn2, 11, 9, '\'');
+  mvwaddch(treescrn2, 11, 8, ':');
+  mvwaddch(treescrn2, 11, 7, '.');
+  mvwaddch(treescrn2, 11, 6, ',');
+  mvwaddch(treescrn2, 12, 5, '\'');
+
+  wrefresh(treescrn2);
+  wrefresh(w_del_msg);
+}
+
+
+strng5()
+{
+  mvwaddch(treescrn2, 11, 19, '\'');
+  mvwaddch(treescrn2, 11, 18, ':');
+  mvwaddch(treescrn2, 11, 17, '.');
+  mvwaddch(treescrn2, 11, 16, ',');
+  mvwaddch(treescrn2, 12, 15, '\'');
+  mvwaddch(treescrn2, 12, 14, ':');
+  mvwaddch(treescrn2, 12, 13, '.');
+  mvwaddch(treescrn2, 12, 12, ',');
+
+  /* save a fully lit tree */
+  overwrite(treescrn2, treescrn);
+
+  wrefresh(treescrn2);
+  wrefresh(w_del_msg);
+}
+
+
+
+blinkit()
+{
+ static int cycle;
+
+  if(cycle > 4)
+  {
+    cycle = 0;
+  }
+
+
+  touchwin(treescrn8);
+
+  switch(cycle)
+  {
+
+    case 0:
+               overwrite(treescrn3,treescrn8);
+               wrefresh(treescrn8);
+               wrefresh(w_del_msg);
+               
+               break;
+    case 1:
+               overwrite(treescrn4,treescrn8);
+               wrefresh(treescrn8);
+               wrefresh(w_del_msg);
+               
+               break;
+    case 2:
+               overwrite(treescrn5,treescrn8);
+               wrefresh(treescrn8);
+               wrefresh(w_del_msg);
+               
+               break;
+    case 3:
+               overwrite(treescrn6,treescrn8);
+               wrefresh(treescrn8);
+               wrefresh(w_del_msg);
+               
+               break;
+    case 4:
+               overwrite(treescrn7,treescrn8);
+               wrefresh(treescrn8);
+               wrefresh(w_del_msg);
+               
+               break;
+  }
+
+   touchwin(treescrn8);
+
+
+
+   /*ALL ON***************************************************/
+
+
+   overwrite(treescrn,treescrn8);
+   wrefresh(treescrn8);
+   wrefresh(w_del_msg);
+             
+
+  ++cycle;
+}
+
+
+reindeer()
+{
+ int looper;
+
+  y_pos = 0;
+
+
+  for(x_pos = 70; x_pos > 62; x_pos--)
+  {
+    if(x_pos < 62)
+    {
+      y_pos = 1;
+    }
+    for(looper = 0; looper < 4; looper++)
+    {
+      mvwaddch(dotdeer0, y_pos, x_pos, '.');
+      wrefresh(dotdeer0);
+      wrefresh(w_del_msg);
+      werase(dotdeer0);
+      wrefresh(dotdeer0);
+      wrefresh(w_del_msg);
+    }
+  }
+
+  y_pos = 2;
+
+  for(x_pos; x_pos > 50; x_pos--)
+  {
+
+    for(looper = 0; looper < 4; looper++)
+    {
+
+      if(x_pos < 56)
+      {
+        y_pos = 3;
+
+        mvwaddch(stardeer0, y_pos, x_pos, '*');
+        wrefresh(stardeer0);
+        wrefresh(w_del_msg);
+        werase(stardeer0);
+        wrefresh(stardeer0);
+        wrefresh(w_del_msg);
+      }
+      else
+      {
+        mvwaddch(dotdeer0, y_pos, x_pos, '*');
+        wrefresh(dotdeer0);
+        wrefresh(w_del_msg);
+        werase(dotdeer0);
+        wrefresh(dotdeer0);
+        wrefresh(w_del_msg);
+      }
+    }
+  }
+
+  x_pos = 58;
+
+  for(y_pos = 2; y_pos < 5; y_pos++)
+  {
+    
+    touchwin(lildeer0);
+    wrefresh(lildeer0);
+    wrefresh(w_del_msg);
+
+    for(looper = 0; looper < 4; looper++)
+    {
+      mvwin(lildeer3, y_pos, x_pos);
+      wrefresh(lildeer3);
+      wrefresh(w_del_msg);
+
+      mvwin(lildeer2, y_pos, x_pos);
+      wrefresh(lildeer2);
+      wrefresh(w_del_msg);
+
+      mvwin(lildeer1, y_pos, x_pos);
+      wrefresh(lildeer1);
+      wrefresh(w_del_msg);
+
+      mvwin(lildeer2, y_pos, x_pos);
+      wrefresh(lildeer2);
+      wrefresh(w_del_msg);
+
+      mvwin(lildeer3, y_pos, x_pos);
+      wrefresh(lildeer3);
+      wrefresh(w_del_msg);
+
+      touchwin(lildeer0);
+      wrefresh(lildeer0);
+      wrefresh(w_del_msg);
+
+      x_pos -= 2;
+    }
+  }
+
+
+  x_pos = 35;
+
+  for(y_pos = 5; y_pos < 10; y_pos++)
+  {
+    
+    touchwin(middeer0);
+    wrefresh(middeer0);
+    wrefresh(w_del_msg);
+
+    for(looper = 0; looper < 2; looper++)
+    {
+      mvwin(middeer3, y_pos, x_pos);
+      wrefresh(middeer3);
+      wrefresh(w_del_msg);
+
+      mvwin(middeer2, y_pos, x_pos);
+      wrefresh(middeer2);
+      wrefresh(w_del_msg);
+
+      mvwin(middeer1, y_pos, x_pos);
+      wrefresh(middeer1);
+      wrefresh(w_del_msg);
+
+      mvwin(middeer2, y_pos, x_pos);
+      wrefresh(middeer2);
+      wrefresh(w_del_msg);
+
+      mvwin(middeer3, y_pos, x_pos);
+      wrefresh(middeer3);
+      wrefresh(w_del_msg);
+
+      touchwin(middeer0);
+      wrefresh(middeer0);
+      wrefresh(w_del_msg);
+
+      x_pos -= 3;
+    }
+  }
+
+  sleep(2);
+
+  y_pos = 1;
+
+  for(x_pos = 8; x_pos < 16; x_pos++)
+  {
+  
+      mvwin(bigdeer4, y_pos, x_pos);
+      wrefresh(bigdeer4);
+      wrefresh(w_del_msg);
+
+      mvwin(bigdeer3, y_pos, x_pos);
+      wrefresh(bigdeer3);
+      wrefresh(w_del_msg);
+
+      mvwin(bigdeer2, y_pos, x_pos);
+      wrefresh(bigdeer2);
+      wrefresh(w_del_msg);
+
+      mvwin(bigdeer1, y_pos, x_pos);
+      wrefresh(bigdeer1);
+      wrefresh(w_del_msg);
+
+      mvwin(bigdeer2, y_pos, x_pos);
+      wrefresh(bigdeer2);
+      wrefresh(w_del_msg);
+
+      mvwin(bigdeer3, y_pos, x_pos);
+      wrefresh(bigdeer3);
+      wrefresh(w_del_msg);
+
+      mvwin(bigdeer4, y_pos, x_pos);
+      wrefresh(bigdeer4);
+      wrefresh(w_del_msg);
+
+      mvwin(bigdeer0, y_pos, x_pos);
+      wrefresh(bigdeer0);
+      wrefresh(w_del_msg);
+  }
+
+    --x_pos;
+
+    for(looper = 0; looper < 6; looper++)
+    {
+      mvwin(lookdeer4, y_pos, x_pos);
+      wrefresh(lookdeer4);
+      wrefresh(w_del_msg);
+
+      mvwin(lookdeer3, y_pos, x_pos);
+      wrefresh(lookdeer3);
+      wrefresh(w_del_msg);
+
+      mvwin(lookdeer2, y_pos, x_pos);
+      wrefresh(lookdeer2);
+      wrefresh(w_del_msg);
+
+      mvwin(lookdeer1, y_pos, x_pos);
+      wrefresh(lookdeer1);
+      wrefresh(w_del_msg);
+
+      mvwin(lookdeer2, y_pos, x_pos);
+      wrefresh(lookdeer2);
+      wrefresh(w_del_msg);
+
+      mvwin(lookdeer3, y_pos, x_pos);
+      wrefresh(lookdeer3);
+      wrefresh(w_del_msg);
+
+      mvwin(lookdeer4, y_pos, x_pos);
+      wrefresh(lookdeer4);
+      wrefresh(w_del_msg);
+
+    }
+
+    mvwin(lookdeer0, y_pos, x_pos);
+    wrefresh(lookdeer0);
+    wrefresh(w_del_msg);
+
+  for(y_pos; y_pos < 10; y_pos++)
+  {
+
+    for(looper = 0; looper < 2; looper++)
+    {
+      mvwin(bigdeer4, y_pos, x_pos);
+      wrefresh(bigdeer4);
+      wrefresh(w_del_msg);
+
+      mvwin(bigdeer3, y_pos, x_pos);
+      wrefresh(bigdeer3);
+      wrefresh(w_del_msg);
+
+      mvwin(bigdeer2, y_pos, x_pos);
+      wrefresh(bigdeer2);
+      wrefresh(w_del_msg);
+
+      mvwin(bigdeer1, y_pos, x_pos);
+      wrefresh(bigdeer1);
+      wrefresh(w_del_msg);
+
+      mvwin(bigdeer2, y_pos, x_pos);
+      wrefresh(bigdeer2);
+      wrefresh(w_del_msg);
+
+      mvwin(bigdeer3, y_pos, x_pos);
+      wrefresh(bigdeer3);
+      wrefresh(w_del_msg);
+
+      mvwin(bigdeer4, y_pos, x_pos);
+      wrefresh(bigdeer4);
+      wrefresh(w_del_msg);
+    }
+      mvwin(bigdeer0, y_pos, x_pos);
+      wrefresh(bigdeer0);
+      wrefresh(w_del_msg);
+  }
+
+  --y_pos;
+
+  mvwin(lookdeer3, y_pos, x_pos);
+  wrefresh(lookdeer3);
+  wrefresh(w_del_msg);
+
+}
+
+
+
+void done()
+{
+  signal(SIGINT,done);
+  signal(SIGHUP,done);
+  signal(SIGTERM,done);
+  signal(SIGQUIT,done);
+  clear();
+  refresh();
+  endwin();
+  exit(0);
+}
+</script>
+
+<script>
+'use strict';
+
+/* ====================================================================== */
+/*  Options                                                               */
+/* ====================================================================== */
+
+const params = new URLSearchParams(location.search);
+// ?from=Name shows "From Name"; a name that already starts with "From" is used as given.
+const fromName = (params.get('from') || '').trim();
+const FROMWHO = (fromName ? (/^from\b/i.test(fromName) ? fromName : 'From ' + fromName)
+                          : 'from  L A R R Y,  C O L L E E N,  S E A N,  &  H A L E Y').slice(0, 66);
+const NOLOOP = params.has('noloop');      // cc -DNOLOOP ...
+const WARP = Math.max(1, Math.min(100, Number(params.get('warp')) || 1));   // fast-forward, for testing
+const nextFrame = params.has('timer')                                        // headless testing
+  ? f => setTimeout(() => f(performance.now()), 16) : f => requestAnimationFrame(f);
+
+/* ====================================================================== */
+/*  A tiny curses                                                         */
+/* ====================================================================== */
+// Monochrome, like the terminals it was written for: the only attribute
+// the program uses is standout (reverse video), for the star.
+
+const COLS = 80, LINES = 24;
+const A_NORMAL = 0, A_STANDOUT = 1;
+
+function newwin(nlines, ncols, begy, begx) {
+  const n = nlines * ncols;
+  return {
+    h: nlines, w: ncols, y: begy, x: begx,
+    ch: new Array(n).fill(' '),
+    at: new Uint8Array(n),
+    dirty: new Uint8Array(n),
+    cy: 0, cx: 0, attr: A_NORMAL, clearok: false,
+  };
+}
+
+function waddch(win, c) {
+  if (win.cy >= 0 && win.cy < win.h && win.cx >= 0 && win.cx < win.w) {
+    const i = win.cy * win.w + win.cx;
+    win.ch[i] = c; win.at[i] = win.attr; win.dirty[i] = 1;
+  }
+  if (++win.cx >= win.w) { win.cx = 0; if (win.cy < win.h - 1) win.cy++; }
+}
+function waddstr(win, s)           { for (const c of s) waddch(win, c); }
+function mvwaddch(win, y, x, c)    { win.cy = y; win.cx = x; waddch(win, c); }
+function mvwaddstr(win, y, x, s)   { win.cy = y; win.cx = x; waddstr(win, s); }
+function mvaddch(y, x, c)          { mvwaddch(stdscr, y, x, c); }
+function mvaddstr(y, x, s)         { mvwaddstr(stdscr, y, x, s); }
+function wstandout(win)            { win.attr = A_STANDOUT; }
+function wstandend(win)            { win.attr = A_NORMAL; }
+function touchwin(win)             { win.dirty.fill(1); }
+function mvwin(win, y, x)          { win.y = y; win.x = x; touchwin(win); }
+function werase(win) {
+  win.ch.fill(' '); win.at.fill(A_NORMAL); win.dirty.fill(1); win.cy = win.cx = 0;
+}
+// clear() also tells the next refresh to clear the whole glass first, with
+// one short escape sequence instead of blanking it a character at a time.
+function clear()   { werase(stdscr); stdscr.clearok = true; }
+function refresh() { wrefresh(stdscr); }
+
+// overwrite(): copy everything, blanks included (Larry never uses overlay()).
+function overwrite(src, dst) {
+  for (let i = 0; i < src.h; i++) {
+    for (let j = 0; j < src.w; j++) {
+      const di = src.y + i - dst.y, dj = src.x + j - dst.x;
+      if (di < 0 || dj < 0 || di >= dst.h || dj >= dst.w) continue;
+      const s = i * src.w + j, d = di * dst.w + dj;
+      dst.ch[d] = src.ch[s]; dst.at[d] = src.at[s]; dst.dirty[d] = 1;
+    }
+  }
+}
+
+/* ====================================================================== */
+/*  The terminal: a serial line at N bits per second                      */
+/* ====================================================================== */
+// wrefresh() sends only the cells that differ from what's already on the
+// glass, roughly costed in bytes (cursor addressing, standout on/off, the
+// characters themselves), and then moves the cursor to where the window's
+// cursor is. Each byte takes 10 bits on an 8-N-1 line, so the virtual clock
+// advances and each character lands on screen when it would have arrived.
+//
+// The 1989 program has no timed pauses in its animation at all: apart from
+// a few sleep()s, the reindeer and the twinkling lights run exactly as fast
+// as the line can carry them. That is the speed you see here.
+
+let byteMs = 10000 / 9600;
+const term = { cur: [], at: null, r: -1, c: -1, attr: A_NORMAL, T: 0 };
+let queue = [], qhead = 0;
+
+function addrBytes(r, c) {
+  if (r === term.r && c === term.c) return 0;
+  const gap = c - term.c;
+  return (r === term.r && gap > 0 && gap <= 4) ? gap : `\x1b[${r + 1};${c + 1}H`.length;
+}
+
+function emit(r, c, ch, a) {
+  let bytes = 1 + addrBytes(r, c);
+  if (a !== term.attr) { bytes += a ? 4 : 3; term.attr = a; }   // ESC[7m / ESC[m
+  term.T += bytes * byteMs;
+  const idx = r * COLS + c;
+  term.cur[idx] = ch; term.at[idx] = a;
+  queue.push({ t: term.T, idx, ch, a });
+  term.r = r; term.c = Math.min(c + 1, COLS - 1);
+}
+
+function moveCursor(r, c) {
+  const bytes = addrBytes(r, c);
+  if (!bytes) return;
+  term.T += bytes * byteMs;
+  term.r = r; term.c = c;
+  queue.push({ t: term.T, cur: r * COLS + c });
+}
+
+function clearGlass() {
+  term.T += '\x1b[H\x1b[2J'.length * byteMs;
+  term.cur.fill(' '); term.at.fill(A_NORMAL);
+  term.r = term.c = 0;
+  queue.push({ t: term.T, clr: true });
+}
+
+function wrefresh(win) {
+  if (win.clearok) { win.clearok = false; clearGlass(); }
+  for (let i = 0; i < win.h; i++) {
+    const r = win.y + i;
+    for (let j = 0; j < win.w; j++) {
+      const k = i * win.w + j;
+      if (!win.dirty[k]) continue;
+      win.dirty[k] = 0;
+      const c = win.x + j;
+      if (r < 0 || r >= LINES || c < 0 || c >= COLS) continue;
+      const idx = r * COLS + c, ch = win.ch[k], a = win.at[k];
+      if (term.cur[idx] === ch && term.at[idx] === a) continue;
+      emit(r, c, ch, a);
+    }
+  }
+  // leave the terminal's cursor where the window's cursor is
+  moveCursor(Math.min(Math.max(win.y + win.cy, 0), LINES - 1), Math.min(Math.max(win.x + win.cx, 0), COLS - 1));
+}
+
+/* ---- the clock ------------------------------------------------------- */
+
+const LEAD = 250;          // how far (ms) the program may run ahead of the display
+let play = 0;              // display clock, ms
+let waiters = [];
+let spins = 0;
+
+// napms(ms) waits ms after the output so far has gone down the line.
+// napms(0) is how the program blocks when the line is busy, as write() did
+// once the terminal's output buffer filled up.
+function napms(ms) {
+  term.T += ms;
+  const t = term.T - LEAD;
+  if (play >= t && ++spins < 2000) return Promise.resolve();
+  spins = 0;
+  return new Promise(res => waiters.push({ t, res }));
+}
+const sleep = s => napms(s * 1000);
+const drain = () => napms(0);
+
+/* ====================================================================== */
+/*  Display                                                               */
+/* ====================================================================== */
+
+const screenEl = document.getElementById('screen');
+const crtEl = document.getElementById('crt');
+const cells = [];
+const shown = { ch: new Array(COLS * LINES).fill(' '), at: new Uint8Array(COLS * LINES), cur: -1 };
+for (let i = 0; i < COLS * LINES; i++) {
+  const s = document.createElement('span');
+  s.textContent = ' ';
+  screenEl.appendChild(s);
+  cells.push(s);
+}
+
+const THEMES = {
+  green: { bg: '#020b04', fg: '#3ee068' },
+  amber: { bg: '#0b0600', fg: '#f0a800' },
+  white: { bg: '#060606', fg: '#d8d8d0' },
+};
+let theme = THEMES.green;
+
+function paint(i) {
+  const s = cells[i].style;
+  if (shown.at[i] & A_STANDOUT) { s.color = theme.bg; s.backgroundColor = theme.fg; }
+  else { s.color = theme.fg; s.backgroundColor = ''; }
+}
+function applyCell(idx, ch, a) {
+  if (shown.ch[idx] !== ch) { cells[idx].textContent = ch; shown.ch[idx] = ch; }
+  if (shown.at[idx] !== a) { shown.at[idx] = a; paint(idx); }
+}
+function setCursor(idx) {
+  if (shown.cur === idx) return;
+  if (shown.cur >= 0) cells[shown.cur].classList.remove('cur');
+  shown.cur = idx;
+  if (idx >= 0) cells[idx].classList.add('cur');
+}
+function setTheme(name) {
+  theme = THEMES[name] || THEMES.green;
+  crtEl.style.setProperty('--bg', theme.bg);
+  for (let i = 0; i < cells.length; i++) paint(i);
+}
+
+let last = performance.now();
+function frame(now) {
+  play += Math.min(now - last, 100) * WARP;     // a hidden tab simply pauses
+  last = now;
+  while (qhead < queue.length && queue[qhead].t <= play) {
+    const e = queue[qhead++];
+    if (e.clr) {
+      for (let i = 0; i < cells.length; i++) applyCell(i, ' ', A_NORMAL);
+      setCursor(0);
+    } else if (e.cur !== undefined) {
+      setCursor(e.cur);
+    } else {
+      applyCell(e.idx, e.ch, e.a);
+      setCursor(e.idx % COLS === COLS - 1 ? e.idx : e.idx + 1);
+    }
+  }
+  if (qhead > 4096) { queue = queue.slice(qhead); qhead = 0; }
+  if (waiters.length) {
+    const ready = waiters.filter(w => w.t <= play);
+    if (ready.length) { waiters = waiters.filter(w => w.t > play); ready.forEach(w => w.res()); }
+  }
+  nextFrame(frame);
+}
+
+// scale the 80x24 screen to fit the window
+const probe = document.createElement('span');
+probe.style.cssText = 'position:absolute;visibility:hidden;font-size:100px;white-space:pre;font-family:' +
+  getComputedStyle(screenEl).fontFamily;
+probe.textContent = '0'.repeat(10);
+document.body.appendChild(probe);
+function fit() {
+  const chEm = probe.getBoundingClientRect().width / 1000;
+  const below = document.getElementById('bar').offsetHeight + document.getElementById('endbar').offsetHeight + 10 + document.getElementById('credit').offsetHeight + 30;
+  const wEm = 80 * chEm + 3 + 1.2, hEm = 24 * 1.2 + 2.4 + 1.2;
+  const fs = Math.min((innerWidth - 24) / wEm, (innerHeight - below - 24) / hEm, 40);
+  crtEl.style.fontSize = Math.max(4, fs) + 'px';
+}
+addEventListener('resize', fit);
+
+/* ====================================================================== */
+/*  asciixmas                                                             */
+/*  December 1989             Larry Bartz           Indianapolis, IN      */
+/*                                                                        */
+/*  Translated line for line from the source Larry posted to              */
+/*  comp.sources.misc (Volume 9, Issue 67) on December 17, 1989.          */
+/* ====================================================================== */
+
+let stdscr;
+let treescrn, treescrn2, treescrn3, treescrn4, treescrn5, treescrn6, treescrn7, treescrn8;
+let dotdeer0, stardeer0, lildeer0, lildeer1, lildeer2, lildeer3;
+let middeer0, middeer1, middeer2, middeer3;
+let bigdeer0, bigdeer1, bigdeer2, bigdeer3, bigdeer4;
+let lookdeer0, lookdeer1, lookdeer2, lookdeer3, lookdeer4;
+let w_holiday, w_del_msg;
+let x_pos, y_pos, cycle;
+let running = false;
+
+function antlers(win) {
+  mvwaddch(win, 0, 17, '\\');
+  mvwaddch(win, 0, 18, '/');
+  mvwaddch(win, 0, 20, '\\');
+  mvwaddch(win, 0, 21, '/');
+  mvwaddch(win, 1, 18, '\\');
+  mvwaddch(win, 1, 20, '/');
+  mvwaddch(win, 2, 19, '|');
+  mvwaddch(win, 2, 20, '_');
+  mvwaddch(win, 3, 18, '/');
+  mvwaddch(win, 3, 19, '^');
+  mvwaddch(win, 3, 20, '0');
+  mvwaddch(win, 3, 21, '\\');
+  mvwaddch(win, 4, 17, '/');
+  mvwaddch(win, 4, 18, '/');
+  mvwaddch(win, 4, 19, '\\');
+  mvwaddch(win, 4, 22, '\\');
+  mvwaddstr(win, 5, 7, "^~~~~~~~~//  ~~U");
+}
+
+function face(win) {
+  mvwaddstr(win, 0, 16, "\\/     \\/");
+  mvwaddstr(win, 1, 17, "\\Y/ \\Y/");
+  mvwaddstr(win, 2, 19, "\\=/");
+  mvwaddstr(win, 3, 17, "^\\o o/^");
+  mvwaddstr(win, 4, 17, "//( )");
+  mvwaddstr(win, 5, 7, "^~~~~~~~~// \\O/");
+}
+
+const LEGS = [null,
+  [[6, 7, "( \\_____( /"], [7, 8, "( )    /"], [8, 9, "\\\\   /"], [9, 11, "\\>/>"]],
+  [[6, 7, "(( )____( /"], [7, 7, "( /      |"], [8, 8, "\\/      |"], [9, 9, "|>     |>"]],
+  [[6, 6, "( ()_____( /"], [7, 6, "/ /       /"], [8, 5, "|/          \\"], [9, 5, "/>           \\>"]],
+  [[6, 6, "( )______( /"], [7, 5, "(/          \\"], [8, 0, "v___=             ----^"]],
+];
+function legs(win, n) { for (const [y, x, s] of LEGS[n]) mvwaddstr(win, y, x, s); }
+
+function initdeer() {
+  /* lildeer1 */
+  mvwaddch(lildeer1, 0, 0, 'V');
+  mvwaddch(lildeer1, 1, 0, '@');
+  mvwaddch(lildeer1, 1, 1, '<');
+  mvwaddch(lildeer1, 1, 2, '>');
+  mvwaddch(lildeer1, 1, 3, '~');
+
+  /* lildeer2 */
+  mvwaddch(lildeer2, 0, 0, 'V');
+  mvwaddch(lildeer2, 1, 0, '@');
+  mvwaddch(lildeer2, 1, 1, '|');
+  mvwaddch(lildeer2, 1, 2, '|');
+  mvwaddch(lildeer2, 1, 3, '~');
+
+  /* lildeer3 */
+  mvwaddch(lildeer3, 0, 0, 'V');
+  mvwaddch(lildeer3, 1, 0, '@');
+  mvwaddch(lildeer3, 1, 1, '>');
+  mvwaddch(lildeer3, 1, 2, '<');
+  mvwaddch(lildeer2, 1, 3, '~');     // sic: lildeer2, so this little reindeer has no tail
+
+  /* middeer1..3 */
+  for (const w of [middeer1, middeer2, middeer3]) {
+    mvwaddch(w, 0, 2, 'y');
+    mvwaddch(w, 0, 3, 'y');
+    mvwaddch(w, 1, 2, '0');
+    mvwaddch(w, 1, 3, '(');
+    mvwaddch(w, 1, 4, '=');
+    mvwaddch(w, 1, 5, ')');
+    mvwaddch(w, 1, 6, '~');
+  }
+  mvwaddch(middeer1, 2, 3, '\\');
+  mvwaddch(middeer1, 2, 4, '/');
+  mvwaddch(middeer2, 2, 3, '|');
+  mvwaddch(middeer2, 2, 5, '|');
+  mvwaddch(middeer3, 2, 2, '/');
+  mvwaddch(middeer3, 2, 6, '\\');
+
+  /* bigdeer1..4 */
+  antlers(bigdeer1); legs(bigdeer1, 1);
+  antlers(bigdeer2); legs(bigdeer2, 2);
+  antlers(bigdeer3); legs(bigdeer3, 3);
+  antlers(bigdeer4); legs(bigdeer4, 4);
+
+  /* lookdeer1..4 */
+  face(lookdeer1); legs(lookdeer1, 1);
+  face(lookdeer2); legs(lookdeer2, 2);
+  face(lookdeer3); legs(lookdeer3, 3);
+  face(lookdeer4); legs(lookdeer4, 4);
+}
+
+function boxit() {
+  let x = 0;
+  while (x < 20) { mvaddch(x, 7, '|'); ++x; }
+  x = 8;
+  while (x < 80) { mvaddch(19, x, '_'); ++x; }
+  x = 0;
+  while (x < 80) { mvaddch(22, x, '_'); ++x; }
+}
+
+function seas() {
+  mvaddch(4, 1, 'S');
+  mvaddch(6, 1, 'E');
+  mvaddch(8, 1, 'A');
+  mvaddch(10, 1, 'S');
+  mvaddch(12, 1, 'O');
+  mvaddch(14, 1, 'N');
+  mvaddch(16, 1, '`');
+  mvaddch(18, 1, 'S');
+}
+
+function greet() {
+  mvaddch(3, 5, 'G');
+  mvaddch(5, 5, 'R');
+  mvaddch(7, 5, 'E');
+  mvaddch(9, 5, 'E');
+  mvaddch(11, 5, 'T');
+  mvaddch(13, 5, 'I');
+  mvaddch(15, 5, 'N');
+  mvaddch(17, 5, 'G');
+  mvaddch(19, 5, 'S');
+}
+
+function fromwho() {
+  mvaddstr(21, 13, FROMWHO);
+}
+
+function del_msg() {
+  mvaddstr(23, 68, "DEL to quit");
+  refresh();
+}
+
+function tree() {
+  mvwaddch(treescrn, 1, 11, '/');
+  mvwaddch(treescrn, 2, 11, '/');
+  mvwaddch(treescrn, 3, 10, '/');
+  mvwaddch(treescrn, 4, 9, '/');
+  mvwaddch(treescrn, 5, 9, '/');
+  mvwaddch(treescrn, 6, 8, '/');
+  mvwaddch(treescrn, 7, 7, '/');
+  mvwaddch(treescrn, 8, 6, '/');
+  mvwaddch(treescrn, 9, 6, '/');
+  mvwaddch(treescrn, 10, 5, '/');
+  mvwaddch(treescrn, 11, 3, '/');
+  mvwaddch(treescrn, 12, 2, '/');
+
+  mvwaddch(treescrn, 1, 13, '\\');
+  mvwaddch(treescrn, 2, 13, '\\');
+  mvwaddch(treescrn, 3, 14, '\\');
+  mvwaddch(treescrn, 4, 15, '\\');
+  mvwaddch(treescrn, 5, 15, '\\');
+  mvwaddch(treescrn, 6, 16, '\\');
+  mvwaddch(treescrn, 7, 17, '\\');
+  mvwaddch(treescrn, 8, 18, '\\');
+  mvwaddch(treescrn, 9, 18, '\\');
+  mvwaddch(treescrn, 10, 19, '\\');
+  mvwaddch(treescrn, 11, 21, '\\');
+  mvwaddch(treescrn, 12, 22, '\\');
+
+  mvwaddch(treescrn, 4, 10, '_');
+  mvwaddch(treescrn, 4, 14, '_');
+  mvwaddch(treescrn, 8, 7, '_');
+  mvwaddch(treescrn, 8, 17, '_');
+
+  mvwaddstr(treescrn, 13, 0, "//////////// \\\\\\\\\\\\\\\\\\\\\\\\");
+
+  mvwaddstr(treescrn, 14, 11, "| |");
+  mvwaddstr(treescrn, 15, 11, "|_|");
+
+  wrefresh(treescrn);
+  wrefresh(w_del_msg);
+}
+
+function balls() {
+  overwrite(treescrn, treescrn2);
+
+  mvwaddch(treescrn2, 3, 9, '@');
+  mvwaddch(treescrn2, 3, 15, '@');
+  mvwaddch(treescrn2, 4, 8, '@');
+  mvwaddch(treescrn2, 4, 16, '@');
+  mvwaddch(treescrn2, 5, 7, '@');
+  mvwaddch(treescrn2, 5, 17, '@');
+  mvwaddch(treescrn2, 7, 6, '@');
+  mvwaddch(treescrn2, 7, 18, '@');
+  mvwaddch(treescrn2, 8, 5, '@');
+  mvwaddch(treescrn2, 8, 19, '@');
+  mvwaddch(treescrn2, 10, 4, '@');
+  mvwaddch(treescrn2, 10, 20, '@');
+  mvwaddch(treescrn2, 11, 2, '@');
+  mvwaddch(treescrn2, 11, 22, '@');
+  mvwaddch(treescrn2, 12, 1, '@');
+  mvwaddch(treescrn2, 12, 23, '@');
+
+  wrefresh(treescrn2);
+  wrefresh(w_del_msg);
+}
+
+function star() {
+  wstandout(treescrn2);
+  mvwaddch(treescrn2, 0, 12, '*');
+  wstandend(treescrn2);
+
+  wrefresh(treescrn2);
+  wrefresh(w_del_msg);
+}
+
+// Larry hangs each string of lights from right to left, one bulb at a time.
+function lights(win, y, xRight, s) {
+  for (let i = s.length - 1; i >= 0; i--) mvwaddch(win, y, xRight - (s.length - 1 - i), s[i]);
+}
+
+function strng1() {
+  lights(treescrn2, 3, 13, ".:'");
+  wrefresh(treescrn2);
+  wrefresh(w_del_msg);
+}
+
+function strng2() {
+  lights(treescrn2, 5, 14, ",.:'");
+  lights(treescrn2, 6, 10, ":'");
+  wrefresh(treescrn2);
+  wrefresh(w_del_msg);
+}
+
+function strng3() {
+  lights(treescrn2, 7, 16, ",.:'");
+  lights(treescrn2, 8, 12, ",.:'");
+  wrefresh(treescrn2);
+  wrefresh(w_del_msg);
+}
+
+function strng4() {
+  lights(treescrn2, 9, 17, ",.:'");
+  lights(treescrn2, 10, 13, ",.:'");
+  lights(treescrn2, 11, 9, ",.:'");
+  mvwaddch(treescrn2, 12, 5, '\'');
+  wrefresh(treescrn2);
+  wrefresh(w_del_msg);
+}
+
+function strng5() {
+  lights(treescrn2, 11, 19, ",.:'");
+  lights(treescrn2, 12, 15, ",.:'");
+
+  /* save a fully lit tree */
+  overwrite(treescrn2, treescrn);
+
+  wrefresh(treescrn2);
+  wrefresh(w_del_msg);
+}
+
+async function blinkit() {
+  if (cycle > 4) cycle = 0;
+
+  touchwin(treescrn8);
+
+  switch (cycle) {
+    case 0: overwrite(treescrn3, treescrn8); break;
+    case 1: overwrite(treescrn4, treescrn8); break;
+    case 2: overwrite(treescrn5, treescrn8); break;
+    case 3: overwrite(treescrn6, treescrn8); break;
+    case 4: overwrite(treescrn7, treescrn8); break;
+  }
+  wrefresh(treescrn8);
+  wrefresh(w_del_msg);
+
+  touchwin(treescrn8);
+
+  /*ALL ON***************************************************/
+
+  overwrite(treescrn, treescrn8);
+  wrefresh(treescrn8);
+  wrefresh(w_del_msg);
+
+  ++cycle;
+  await drain();
+}
+
+async function SHOW(win) {
+  mvwin(win, y_pos, x_pos);
+  wrefresh(win);
+  wrefresh(w_del_msg);
+  await drain();
+}
+
+async function TSHOW(win) {
+  touchwin(win);
+  wrefresh(win);
+  wrefresh(w_del_msg);
+  await drain();
+}
+
+async function reindeer() {
+  y_pos = 0;
+
+  for (x_pos = 70; x_pos > 62; x_pos--) {
+    if (x_pos < 62) y_pos = 1;
+    for (let looper = 0; looper < 4; looper++) {
+      mvwaddch(dotdeer0, y_pos, x_pos, '.');
+      wrefresh(dotdeer0);
+      wrefresh(w_del_msg);
+      werase(dotdeer0);
+      wrefresh(dotdeer0);
+      wrefresh(w_del_msg);
+      await drain();
+    }
+  }
+
+  y_pos = 2;
+
+  for (; x_pos > 50; x_pos--) {
+    for (let looper = 0; looper < 4; looper++) {
+      if (x_pos < 56) {
+        y_pos = 3;
+        mvwaddch(stardeer0, y_pos, x_pos, '*');
+        wrefresh(stardeer0);
+        wrefresh(w_del_msg);
+        werase(stardeer0);
+        wrefresh(stardeer0);
+        wrefresh(w_del_msg);
+      } else {
+        mvwaddch(dotdeer0, y_pos, x_pos, '*');
+        wrefresh(dotdeer0);
+        wrefresh(w_del_msg);
+        werase(dotdeer0);
+        wrefresh(dotdeer0);
+        wrefresh(w_del_msg);
+      }
+      await drain();
+    }
+  }
+
+  x_pos = 58;
+
+  for (y_pos = 2; y_pos < 5; y_pos++) {
+    await TSHOW(lildeer0);
+
+    for (let looper = 0; looper < 4; looper++) {
+      await SHOW(lildeer3);
+      await SHOW(lildeer2);
+      await SHOW(lildeer1);
+      await SHOW(lildeer2);
+      await SHOW(lildeer3);
+
+      await TSHOW(lildeer0);
+
+      x_pos -= 2;
+    }
+  }
+
+  x_pos = 35;
+
+  for (y_pos = 5; y_pos < 10; y_pos++) {
+    await TSHOW(middeer0);
+
+    for (let looper = 0; looper < 2; looper++) {
+      await SHOW(middeer3);
+      await SHOW(middeer2);
+      await SHOW(middeer1);
+      await SHOW(middeer2);
+      await SHOW(middeer3);
+
+      await TSHOW(middeer0);
+
+      x_pos -= 3;
+    }
+  }
+
+  await sleep(2);
+
+  y_pos = 1;
+
+  for (x_pos = 8; x_pos < 16; x_pos++) {
+    await SHOW(bigdeer4);
+    await SHOW(bigdeer3);
+    await SHOW(bigdeer2);
+    await SHOW(bigdeer1);
+    await SHOW(bigdeer2);
+    await SHOW(bigdeer3);
+    await SHOW(bigdeer4);
+    await SHOW(bigdeer0);
+  }
+
+  --x_pos;
+
+  for (let looper = 0; looper < 6; looper++) {
+    await SHOW(lookdeer4);
+    await SHOW(lookdeer3);
+    await SHOW(lookdeer2);
+    await SHOW(lookdeer1);
+    await SHOW(lookdeer2);
+    await SHOW(lookdeer3);
+    await SHOW(lookdeer4);
+  }
+
+  await SHOW(lookdeer0);
+
+  for (; y_pos < 10; y_pos++) {
+    for (let looper = 0; looper < 2; looper++) {
+      await SHOW(bigdeer4);
+      await SHOW(bigdeer3);
+      await SHOW(bigdeer2);
+      await SHOW(bigdeer1);
+      await SHOW(bigdeer2);
+      await SHOW(bigdeer3);
+      await SHOW(bigdeer4);
+    }
+    await SHOW(bigdeer0);
+  }
+
+  --y_pos;
+
+  mvwin(lookdeer3, y_pos, x_pos);
+  wrefresh(lookdeer3);
+  wrefresh(w_del_msg);
+}
+
+/* blank out the lights that are "off" in one of the blinking trees */
+function lightsOff(win, cells) {
+  for (const [y, x] of cells) mvwaddch(win, y, x, ' ');
+}
+
+async function main() {
+  stdscr = newwin(LINES, COLS, 0, 0);       /* initscr(); noecho(); nonl(); refresh(); */
+  running = true;                           /* signal(SIGINT, done); ... */
+
+  treescrn  = newwin(16, 27, 3, 53);
+  treescrn2 = newwin(16, 27, 3, 53);
+  treescrn3 = newwin(16, 27, 3, 53);
+  treescrn4 = newwin(16, 27, 3, 53);
+  treescrn5 = newwin(16, 27, 3, 53);
+  treescrn6 = newwin(16, 27, 3, 53);
+  treescrn7 = newwin(16, 27, 3, 53);
+  treescrn8 = newwin(16, 27, 3, 53);
+
+  dotdeer0 = newwin(3, 71, 0, 8);
+
+  stardeer0 = newwin(4, 56, 0, 8);
+
+  lildeer0 = newwin(7, 53, 0, 8);
+  lildeer1 = newwin(2, 4, 0, 0);
+  lildeer2 = newwin(2, 4, 0, 0);
+  lildeer3 = newwin(2, 4, 0, 0);
+
+  middeer0 = newwin(15, 42, 0, 8);
+  middeer1 = newwin(3, 7, 0, 0);
+  middeer2 = newwin(3, 7, 0, 0);
+  middeer3 = newwin(3, 7, 0, 0);
+
+  bigdeer0 = newwin(10, 23, 0, 0);
+  bigdeer1 = newwin(10, 23, 0, 0);
+  bigdeer2 = newwin(10, 23, 0, 0);
+  bigdeer3 = newwin(10, 23, 0, 0);
+  bigdeer4 = newwin(10, 23, 0, 0);
+
+  lookdeer0 = newwin(10, 25, 0, 0);
+  lookdeer1 = newwin(10, 25, 0, 0);
+  lookdeer2 = newwin(10, 25, 0, 0);
+  lookdeer3 = newwin(10, 25, 0, 0);
+  lookdeer4 = newwin(10, 25, 0, 0);
+
+  w_holiday = newwin(1, 26, 3, 27);
+
+  w_del_msg = newwin(1, 12, 23, 68);
+
+  mvwaddstr(w_del_msg, 0, 0, "DEL to quit");
+
+  mvwaddstr(w_holiday, 0, 0, "H A P P Y  H O L I D A Y S");
+
+  /* set up the windows for our various reindeer */
+  initdeer();
+
+  /***********************************************/
+
+  cycle = 0;
+  for (;;) {
+    clear();
+    werase(treescrn);  touchwin(treescrn);
+    werase(treescrn2); touchwin(treescrn2);
+    werase(treescrn8); touchwin(treescrn8);
+    refresh();
+    await sleep(1);
+    boxit();   del_msg(); await sleep(1);
+    seas();    del_msg(); await sleep(1);
+    greet();   del_msg(); await sleep(1);
+    fromwho(); del_msg(); await sleep(1);
+    tree();  await sleep(1);
+    balls(); await sleep(1);
+    star();  await sleep(1);
+    strng1();
+    strng2();
+    strng3();
+    strng4();
+    strng5();
+
+    /* set up the windows for our blinking trees */
+
+    /* treescrn3 */
+    overwrite(treescrn, treescrn3);
+    lightsOff(treescrn3, [[4, 18], [7, 6], [8, 19], [11, 22]]);          /* balls */
+    mvwaddch(treescrn3, 0, 12, '*');                                      /* star */
+    lightsOff(treescrn3, [[3, 11]]);                                      /* strng1 */
+    lightsOff(treescrn3, [[5, 13], [6, 10]]);                             /* strng2 */
+    lightsOff(treescrn3, [[7, 16], [7, 14]]);                             /* strng3 */
+    lightsOff(treescrn3, [[10, 13], [10, 10], [11, 8]]);                  /* strng4 */
+    lightsOff(treescrn3, [[11, 18], [12, 13]]);                           /* strng5 */
+
+    /* treescrn4 */
+    overwrite(treescrn, treescrn4);
+    lightsOff(treescrn4, [[3, 9], [4, 16], [7, 6], [8, 19], [11, 2], [12, 23]]);
+    wstandout(treescrn4);
+    mvwaddch(treescrn4, 0, 12, '*');
+    wstandend(treescrn4);
+    lightsOff(treescrn4, [[3, 13]]);
+    lightsOff(treescrn4, [[7, 15], [8, 11]]);
+    lightsOff(treescrn4, [[9, 16], [10, 12], [11, 8]]);
+    lightsOff(treescrn4, [[11, 18], [12, 14]]);
+
+    /* treescrn5 */
+    overwrite(treescrn, treescrn5);
+    lightsOff(treescrn5, [[3, 15], [10, 20], [12, 1]]);
+    mvwaddch(treescrn5, 0, 12, '*');
+    lightsOff(treescrn5, [[3, 11]]);
+    lightsOff(treescrn5, [[5, 12]]);
+    lightsOff(treescrn5, [[7, 14], [8, 10]]);
+    lightsOff(treescrn5, [[9, 15], [10, 11], [11, 7]]);
+    lightsOff(treescrn5, [[11, 17], [12, 13]]);
+
+    /* treescrn6 */
+    overwrite(treescrn, treescrn6);
+    lightsOff(treescrn6, [[6, 7], [7, 18], [10, 4], [11, 23]]);
+    wstandout(treescrn6);
+    mvwaddch(treescrn6, 0, 12, '*');
+    wstandend(treescrn6);
+    lightsOff(treescrn6, [[5, 11]]);
+    lightsOff(treescrn6, [[7, 13], [8, 9]]);
+    lightsOff(treescrn6, [[9, 14], [10, 10], [11, 6]]);
+    lightsOff(treescrn6, [[11, 16], [12, 12]]);
+
+    /* treescrn7 */
+    overwrite(treescrn, treescrn7);
+    lightsOff(treescrn7, [[3, 15], [6, 7], [7, 18], [10, 4], [11, 22]]);
+    mvwaddch(treescrn7, 0, 12, '*');
+    lightsOff(treescrn7, [[3, 12]]);
+    lightsOff(treescrn7, [[5, 13], [6, 9]]);
+    lightsOff(treescrn7, [[7, 15], [8, 11]]);
+    lightsOff(treescrn7, [[9, 16], [10, 12], [11, 8]]);
+    lightsOff(treescrn7, [[11, 18], [12, 14]]);
+
+    await sleep(1);
+    await reindeer();
+
+    touchwin(w_holiday);
+    wrefresh(w_holiday);
+    wrefresh(w_del_msg);
+
+    await sleep(1);
+    document.getElementById('endbar').classList.add('show');   // offer the source and lyrics
+
+    for (let loopy = 0; loopy < 100; loopy++) await blinkit();
+
+    if (NOLOOP) { done(); return; }
+  }
+}
+
+// DEL sends an interrupt: whatever was still waiting to go down the line is
+// thrown away, and done() clears the screen and returns you to the shell.
+function interrupt() {
+  if (!running) return;
+  waiters = [];                     // the program never resumes
+  queue = []; qhead = 0;            // the tty's output queue is flushed
+  term.cur = shown.ch.slice(); term.at = shown.at.slice();
+  term.T = play; term.attr = A_NORMAL;
+  if (shown.cur >= 0) { term.r = Math.floor(shown.cur / COLS); term.c = shown.cur % COLS; }
+  done();
+}
+
+function done() {
+  running = false;
+  clear();
+  refresh();
+  /* endwin(); exit(0); and here is the shell again */
+  moveCursor(LINES - 1, 0);
+  for (const [i, c] of [...'$ '].entries()) emit(LINES - 1, i, c, A_NORMAL);
+  document.getElementById('endbar').classList.add('show');
+}
+
+/* ====================================================================== */
+/*  Wiring                                                                */
+/* ====================================================================== */
+
+function start() {
+  // Abandon any previous run: its pending napms() promise is simply never
+  // resolved, so it never resumes.
+  document.getElementById('endbar').classList.remove('show');
+  waiters = [];
+  queue = []; qhead = 0;
+  play = 0;
+  term.cur = new Array(COLS * LINES).fill(' ');
+  term.at = new Uint8Array(COLS * LINES);
+  term.r = term.c = -1; term.attr = A_NORMAL; term.T = 0;
+  for (let i = 0; i < cells.length; i++) applyCell(i, ' ', A_NORMAL);
+  setCursor(0);
+  main();
+}
+
+const baudSel = document.getElementById('baud');
+const themeSel = document.getElementById('theme');
+const cursorBox = document.getElementById('cursorBox');
+
+function setBaud(v) {
+  const b = Number(v);
+  byteMs = 10000 / (b > 0 ? b : 9600);
+}
+
+if (params.has('baud')) {
+  const b = params.get('baud');
+  if (Number(b) >= 50) {
+    if (![...baudSel.options].some(o => o.value === b)) baudSel.add(new Option(b + ' bps', b));
+    baudSel.value = b;
+  }
+}
+if (params.has('screen') && THEMES[params.get('screen')]) themeSel.value = params.get('screen');
+if (params.get('cursor') === 'off') cursorBox.checked = false;
+
+setBaud(baudSel.value);
+setTheme(themeSel.value);
+screenEl.classList.toggle('cursor', cursorBox.checked);
+baudSel.addEventListener('change', () => setBaud(baudSel.value));
+themeSel.addEventListener('change', () => setTheme(themeSel.value));
+cursorBox.addEventListener('change', () => screenEl.classList.toggle('cursor', cursorBox.checked));
+document.getElementById('replay').addEventListener('click', start);
+document.getElementById('aboutBtn').addEventListener('click', () => document.getElementById('about').showModal());
+const csrc = document.getElementById('csrc').textContent.replace(/^\n/, '');
+document.getElementById('codeText').textContent = csrc;
+document.getElementById('codeDl').href = URL.createObjectURL(new Blob([csrc], { type: 'text/plain' }));
+document.getElementById('codeBtn').addEventListener('click', () => document.getElementById('code').showModal());
+document.getElementById('lyricsBtn').addEventListener('click', () => document.getElementById('lyrics').showModal());
+const fromInput = document.getElementById('fromInput'), shareUrl = document.getElementById('shareUrl');
+const copyMsg = document.getElementById('copyMsg');
+function updateShare() {
+  const u = new URL(location.href);
+  u.search = ''; u.hash = '';
+  const name = fromInput.value.trim();
+  if (name) u.searchParams.set('from', name);
+  shareUrl.value = u.href;
+  copyMsg.textContent = '';
+}
+document.getElementById('shareBtn').addEventListener('click', () => {
+  fromInput.value = (params.get('from') || '').trim().replace(/^from\s+/i, '').slice(0, 61);
+  updateShare();
+  document.getElementById('share').showModal();
+  fromInput.focus();
+});
+fromInput.addEventListener('input', updateShare);
+shareUrl.addEventListener('focus', () => shareUrl.select());
+document.getElementById('copyBtn').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(shareUrl.value); copyMsg.textContent = 'Copied!'; }
+  catch { shareUrl.select(); copyMsg.textContent = 'Press Ctrl/Cmd+C to copy'; }
+});
+const anyDialogOpen = () => document.querySelector('dialog[open]') !== null;
+addEventListener('keydown', e => {
+  if (anyDialogOpen() || e.metaKey || e.altKey) return;
+  if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey) start();
+  else if (e.key === 'Delete' || e.key === 'Backspace' || (e.ctrlKey && (e.key === 'c' || e.key === 'C'))) {
+    if (e.key === 'Backspace') e.preventDefault();
+    interrupt();
+  }
+});
+
+fit();
+start();
+nextFrame(t => { last = t; nextFrame(frame); });
+</script>
+</body>
+</html>

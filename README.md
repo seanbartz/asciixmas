@@ -36,6 +36,25 @@ Press **R** or click **Replay** to run it again. After the reindeer land, button
 original Unix source ([`asciixmas.c`](asciixmas.c)) just the song lyrics from its comments, and a share dialog (with an optional FROMWHO) are offered, and the tree keeps
 twinkling.
 
+## The 1989 original
+
+[`1989/`](1989/) runs the program exactly as Larry posted it to the Usenet newsgroup
+comp.sources.misc on December 17, 1989
+([Volume 9, Issue 67](https://www.tuhs.org/Usenet/comp.sources.misc/1989-December/001188.html)).
+The source, as posted, is [`1989/asciixmas.c`](1989/asciixmas.c). The main version above follows the
+later PDCurses port; the original differs in these ways:
+
+- **No timed pauses in the animation.** Apart from a few `sleep()`s between scenes, the reindeer and the
+  twinkling lights run as fast as the line can carry them, so the line speed is the animation speed.
+- **Monochrome.** Green, amber or white phosphor; the star is in reverse video.
+- **It loops forever** (100 twinkles a pass) until you press **DEL** ("DEL to quit" in the corner);
+  `?noloop` is the original's `-DNOLOOP`, "for the Scrooges out there among you."
+- **The cursor** is parked after "DEL to quit" after every update, as the program does; untick
+  **Cursor** (or `?cursor=off`) to hide it.
+- **FROMWHO** is the family line Larry left commented out in the source:
+  `from  L A R R Y,  C O L L E E N,  S E A N,  &  H A L E Y` (the posted default was
+  `I N F O R M A T I O N  S Y S T E M S  D I V I S I O N`).
+
 ## 1989–2026
 
 Two sequels continue the card: Rudolph joins Santa's team and they fly through 37 years of
