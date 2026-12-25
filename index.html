@@ -1568,7 +1568,7 @@ function star() {
 
 function strng1() {
   wattrset(treescrn2, YELLOW | A_BOLD);
-  mvwaddstr(treescrn2, 3, 11, ".;:'");
+  mvwaddstr(treescrn2, 3, 11, ".:'");
   wrefresh(treescrn2);
   wrefresh(w_del_msg);
 }
@@ -1738,7 +1738,7 @@ async function reindeer() {
 
   y_pos = 1;
 
-  for (x_pos = 8; x_pos < 18; x_pos++) {
+  for (x_pos = 8; x_pos < 16; x_pos++) {
     await SHOW(bigdeer4, 30);
     await SHOW(bigdeer3, 30);
     await SHOW(bigdeer2, 30);
