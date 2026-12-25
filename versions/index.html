@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>asciixmas — all versions</title>
+<meta name="description" content="Every version of asciixmas, Larry Bartz's 1989 ASCII Christmas card for the terminal: the original, the color version, and the 1989–2026 sequels.">
+<style>
+  :root { color-scheme: dark; --fg: #3ee068; --dim: #2a9c49; --bg: #020b04; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; padding: 1.5rem 1rem; background: #161616; color: var(--fg);
+    display: grid; place-items: center;
+    font: 16px/1.45 ui-monospace, "SF Mono", Menlo, Monaco, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
+  }
+  main {
+    width: 100%; max-width: 50rem; background: var(--bg); padding: 1.75rem clamp(1rem, 4vw, 2.5rem);
+    border: .6rem solid #2b2b2b; border-radius: 1.2rem; box-shadow: 0 0 0 2px #0b0b0b, 0 1.5rem 4rem rgba(0,0,0,.7);
+  }
+  .top { display: flex; justify-content: space-between; align-items: end; gap: 1rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .4rem; }
+  p { margin: 0; }
+  .top p, footer, .what { color: var(--dim); }
+  pre { margin: 0; font: inherit; font-size: .7rem; line-height: 1.2; flex: none; }
+  ol { list-style: none; margin: 1.5rem 0; padding: 0; border-top: 1px dashed var(--dim); }
+  li { border-bottom: 1px dashed var(--dim); }
+  li a { display: grid; grid-template-columns: 2ch 1fr; gap: 0 1.5ch; padding: .85rem .6rem; color: inherit; text-decoration: none; }
+  li b { text-decoration: underline; text-underline-offset: .2em; }
+  .what { display: block; margin-top: .2rem; }
+  /* standout, like the star on the tree */
+  li a:hover, li a:focus-visible { background: var(--fg); color: var(--bg); outline: none; }
+  li a:hover .what, li a:focus-visible .what { color: inherit; }
+  footer { font-size: .85rem; }
+  footer a { color: var(--fg); }
+  @media (max-width: 34rem) { pre { display: none; } body { font-size: 15px; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div>
+      <h1>asciixmas</h1>
+      <p>An ASCII Christmas card for the terminal.<br>Larry Bartz, Indianapolis, December 1989</p>
+    </div>
+<pre aria-hidden="true">
+            *
+           / \
+           / \
+         @/.:'\@
+        @/_   _\@
+       @ / ,.:'\ @
+        /:'     \
+      @/     ,.:'\@
+     @/_ ,.:'    _\@
+      /       ,.:'\
+    @/    ,.:'     \@
+  @/  ,.:'      ,.:' \@
+ @/  '      ,.:'      \@
+//////////// \\\\\\\\\\\\
+           | |
+           |_|</pre>
+  </div>
+
+  <ol>
+    <li><a href="../1989/"><span>1</span><span><b>The 1989 original</b>
+      <span class="what">Larry's program as he posted it to Usenet. Monochrome, animated at the speed of the 9600 bps line, and it loops until you press DEL.</span></span></a></li>
+    <li><a href="../"><span>2</span><span><b>The color version</b>
+      <span class="what">The same card as it was later carried into PDCurses, with colored lights and a red nose.</span></span></a></li>
+    <li><a href="../2026-text/"><span>3</span><span><b>1989–2026, text edition</b>
+      <span class="what">The sequel: Rudolph joins Santa's team and flies through 37 years of computer displays, drawn in ordinary text characters.</span></span></a></li>
+    <li><a href="../2026/"><span>4</span><span><b>1989–2026, block edition</b>
+      <span class="what">The same sequel, drawn in Unicode block graphics that get finer as the years go by.</span></span></a></li>
+  </ol>
+
+  <footer>Pick a card, or press 1–4. <a href="https://github.com/seanbartz/asciixmas">Source on GitHub</a></footer>
+</main>
+<script>
+  const links = document.querySelectorAll('ol a');
+  addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const link = links[Number(e.key) - 1];
+    if (link) link.click();
+  });
+</script>
+</body>
+</html>

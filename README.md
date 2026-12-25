@@ -24,6 +24,8 @@ This version runs in a web browser. `index.html` is a single file with no depend
 - **Screens**: color (as in the PDCurses version), green phosphor, or amber phosphor
   ("for reduced eyestrain and improved visibility").
 
+[`versions/`](versions/) is an index page that links to every version.
+
 ## Options
 
 | URL parameter | Effect |
